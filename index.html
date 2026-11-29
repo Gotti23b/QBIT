@@ -24,6 +24,19 @@
 <script src="markdown.js"></script>
 <script src="app.js" defer></script>
 <script src="mascot.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "QBIT",
+  "alternateName": "QBIT asistente personal",
+  "url": "https://qbit.uno/",
+  "applicationCategory": "ProductivityApplication",
+  "operatingSystem": "Web, Windows, Android",
+  "inLanguage": "es",
+  "description": "QBIT es un asistente personal con inteligencia artificial para conversar, organizar tareas y controlar tu PC y tu celular desde la web."
+}
+</script>
 </head>
 <body>
 <div class="wrap">
@@ -51,6 +64,162 @@
   <button id="continueGuestBtn" class="auth-guest-button" type="button">Continuar como invitado</button>
   <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
 </section>
+<!-- Portada pública (SEO) -->
+<style>
+  /* Usa las variables de styles.css (--cyan, --surface, --line, --muted, etc.) */
+  .qp{background:var(--bg,#0b0e12);border-radius:14px;max-width:1000px;margin:8px auto 40px;padding:0 20px 1px;color:var(--text,#e7edf3);line-height:1.6;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  .qp-eyebrow{display:block;color:#73cddd;font-size:9px;font-weight:800;letter-spacing:.16em;margin-bottom:10px}
+  .qp h2{margin:0 0 12px;font-size:clamp(23px,3.4vw,32px);line-height:1.2;letter-spacing:-.035em;color:var(--text,#e7edf3)}
+  .qp h3{margin:0 0 6px;font-size:14px;font-weight:650;color:var(--text,#e7edf3)}
+  .qp p{margin:0 0 12px;color:var(--muted,#8996a3);font-size:13px}
+  .qp-hero{text-align:center;padding:36px 0 6px;border-top:1px solid var(--line-soft,#1c252e)}
+  .qp-hero p{max-width:640px;margin:0 auto 22px;font-size:14px;line-height:1.65}
+  .qp-cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .qp-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 20px;border-radius:11px;font-size:13px;font-weight:750;text-decoration:none;cursor:pointer}
+  .qp-btn.main{background:var(--cyan,#35cde2);border:1px solid var(--cyan,#35cde2);color:#06232a}
+  .qp-btn.main:hover{background:#6cdeec}
+  .qp-btn.alt{background:#13232d;border:1px solid #35515f;color:#d8e9ef}
+  .qp-btn.alt:hover{background:#18313d;border-color:#55bfd1}
+  .qp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin:34px 0}
+  .qp-card{padding:16px;border:1px solid var(--line-soft,#1c252e);border-radius:13px;background:linear-gradient(145deg,rgba(255,255,255,.035),rgba(255,255,255,.008))}
+  .qp-card p{font-size:12px;margin:0}
+  .qp-card .ic{display:grid;place-items:center;width:38px;height:38px;margin-bottom:12px;border:1px solid #285566;border-radius:11px;background:#102b36;font-size:18px}
+  .qp-section{margin:40px 0;padding:clamp(18px,3vw,26px);border:1px solid var(--line,#252f3a);border-radius:13px;background:var(--surface,#10151b)}
+  .qp-section h2{font-size:20px;letter-spacing:-.02em}
+  .qp-platforms{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+  .qp-platforms span{padding:6px 11px;border:1px solid var(--line,#252f3a);border-radius:99px;color:var(--muted,#8996a3);font-size:11px}
+  /* Preguntas frecuentes: todo el recuadro es clickeable, con un + que gira a × al abrir */
+  .qp details{margin-bottom:8px;border:1px solid var(--line-soft,#1c252e);border-radius:10px;background:#0d141b;overflow:hidden;transition:border-color .16s,background .16s}
+  .qp details:hover{border-color:#2a3e4a;background:#101820}
+  .qp details[open]{border-color:#254956;background:#0f1b23}
+  .qp summary{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;padding:12px 14px;cursor:pointer;list-style:none;font-size:13px;font-weight:650;color:var(--text,#e7edf3);user-select:none}
+  .qp summary::-webkit-details-marker{display:none}
+  .qp summary::marker{content:""}
+  .qp summary::after{content:"+";display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;border:1px solid #285566;border-radius:8px;background:#102b36;color:var(--cyan,#35cde2);font-size:17px;font-weight:500;line-height:1;transition:background .16s,border-color .16s}
+  .qp summary:hover::after{border-color:var(--cyan,#35cde2)}
+  .qp details[open] summary::after{content:"−";background:#174451;border-color:var(--cyan,#35cde2)}
+  .qp details[open] summary{color:#e2fbff}
+  .qp summary:focus-visible{outline:2px solid var(--cyan,#35cde2);outline-offset:-2px;border-radius:10px}
+  .qp details p{margin:0;padding:0 14px 14px;font-size:12px;line-height:1.65}
+  .qp a:not(.qp-btn){color:#7ee8f4;text-decoration:underline;text-underline-offset:2px}
+  @media(max-width:620px){.qp{padding:0 14px}.qp-hero{padding-top:26px}.qp-btn{flex:1 1 100%}}
+</style>
+
+<section id="qbitPortada" class="qp" aria-labelledby="qpTitulo">
+
+  <div class="qp-hero">
+    <span class="qp-eyebrow">ASISTENTE PERSONAL CON IA</span>
+    <h2 id="qpTitulo">QBIT, tu asistente personal con inteligencia artificial</h2>
+    <p>QBIT es un espacio de trabajo con IA donde podés conversar, organizar tus tareas y controlar tu PC y tu celular desde un solo lugar. Funciona en la web, en Windows y en Android, y se sincroniza entre todos tus dispositivos.</p>
+    <div class="qp-cta">
+      <a class="qp-btn main" href="#loginView" data-qp="login">Crear cuenta</a>
+      <button class="qp-btn alt" type="button" data-qp="guest">Probar como invitado</button>
+    </div>
+  </div>
+
+  <div class="qp-grid">
+    <article class="qp-card">
+      <span class="ic" aria-hidden="true">💬</span>
+      <h3>Chat con la IA que ya usás</h3>
+      <p>Conectá QBIT con ChatGPT, Gemini, Claude, DeepSeek, Qwen, Meta AI y otros proveedores, y usalos desde un mismo chat.</p>
+    </article>
+    <article class="qp-card">
+      <span class="ic" aria-hidden="true">🖥️</span>
+      <h3>Acciones en tu PC</h3>
+      <p>Pedile a QBIT que abra programas, archivos, carpetas o sitios web. Antes de hacer cualquier cosa te pide confirmación, y vos decidís qué acciones permitir.</p>
+    </article>
+    <article class="qp-card">
+      <span class="ic" aria-hidden="true">📱</span>
+      <h3>Tus dispositivos conectados</h3>
+      <p>Vinculá tus equipos con Windows y Android, mirá si están en línea y enviales acciones a distancia desde el panel de dispositivos.</p>
+    </article>
+    <article class="qp-card">
+      <span class="ic" aria-hidden="true">🌐</span>
+      <h3>QBIT Browser</h3>
+      <p>Un navegador Chromium propio para Windows, con sesión guardada e IA integrada. Sin instalar extensiones.</p>
+    </article>
+    <article class="qp-card">
+      <span class="ic" aria-hidden="true">⚡</span>
+      <h3>Comandos rápidos</h3>
+      <p>Creá tus propios comandos y respuestas, ordenados por categoría, para resolver en un clic las tareas que repetís todos los días.</p>
+    </article>
+    <article class="qp-card">
+      <span class="ic" aria-hidden="true">🤖</span>
+      <h3>Mascota de escritorio</h3>
+      <p>En Windows, QBIT te acompaña con una mascota animada en el escritorio. Podés cambiarle el tamaño, las animaciones y la posición.</p>
+    </article>
+  </div>
+
+  <div class="qp-section">
+    <h2>Disponible donde lo necesites</h2>
+    <p>Entrá desde cualquier navegador en qbit.uno, instalá QBIT Desktop en Windows o descargá la app para Android. Si iniciás sesión, tus chats y ajustes te siguen en todos tus dispositivos.</p>
+    <div class="qp-platforms">
+      <span>Web</span><span>Windows</span><span>Android</span>
+      <span>Extensión para Chrome</span><span>Extensión para Edge</span><span>Extensión para Brave</span>
+    </div>
+    <p style="margin-top:16px">Descargá la última versión de QBIT para Android desde la <a href="https://github.com/Gotti23b/QBIT/releases" target="_blank" rel="noopener">página de versiones en GitHub</a>.</p>
+  </div>
+
+  <div class="qp-section">
+    <h2>Preguntas frecuentes</h2>
+    <details>
+      <summary>¿Qué es QBIT?</summary>
+      <p>QBIT es un asistente personal con inteligencia artificial. Junta en un solo espacio un chat con IA, accesos a tus dispositivos y comandos personalizados para trabajar más rápido.</p>
+    </details>
+    <details>
+      <summary>¿Necesito crear una cuenta?</summary>
+      <p>No es obligatorio: podés entrar como invitado y probarlo. Con una cuenta, tus chats, comandos y dispositivos quedan guardados y sincronizados.</p>
+    </details>
+    <details>
+      <summary>¿QBIT puede hacer cosas en mi computadora sin avisarme?</summary>
+      <p>No. Por defecto, QBIT te pide confirmación antes de cada acción en tu PC o tu celular. Solo deja de preguntar en las acciones que vos marques como permitidas.</p>
+    </details>
+    <details>
+      <summary>¿Qué inteligencias artificiales puedo usar?</summary>
+      <p>QBIT es compatible con ChatGPT, Gemini, Claude, DeepSeek, Qwen, Arena y Meta AI, a través de las extensiones del navegador o de QBIT Browser.</p>
+    </details>
+    <details>
+      <summary>¿En qué dispositivos funciona?</summary>
+      <p>En cualquier navegador web, en computadoras con Windows y en celulares Android.</p>
+    </details>
+  </div>
+</section>
+
+<script>
+(function () {
+  var portada = document.getElementById('qbitPortada');
+  var login = document.getElementById('loginView');
+  if (!portada || !login) return;
+
+  // Mostrar la portada solo mientras se ve el login
+  function sync() {
+    var oculto = login.classList.contains('hidden') ||
+                 login.getAttribute('aria-hidden') === 'true' ||
+                 login.style.display === 'none';
+    portada.style.display = oculto ? 'none' : '';
+  }
+  new MutationObserver(sync).observe(login, { attributes: true, attributeFilter: ['class', 'style', 'aria-hidden'] });
+  sync();
+
+  // Botones de la portada
+  portada.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-qp]');
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.qp === 'guest') {
+      var g = document.getElementById('continueGuestBtn');
+      if (g) g.click();
+    } else {
+      var t = document.getElementById('authModeToggle');
+      if (t && /crear/i.test(t.textContent)) t.click();   // pasa el formulario a "Crear cuenta"
+      login.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      var em = document.getElementById('authEmail');
+      if (em) setTimeout(function () { em.focus(); }, 400);
+    }
+  });
+})();
+</script>
+
 <section id="appView" class="hidden">
   <div class="app-shell">
     <button id="mobileSidebarBackdrop" class="mobile-sidebar-backdrop" type="button" aria-label="Cerrar menú" tabindex="-1"></button>
