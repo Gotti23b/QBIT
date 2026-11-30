@@ -1,40 +1,154 @@
-# QBIT Extension (carga descomprimida)
+<!-- QBIT project landing page -->
+<p align="center">
+  <img src="qbit-icon.svg" alt="QBIT logo" width="104">
+</p>
 
-La carpeta `extension` es la que se carga desde Chrome en modo desarrollador.
+<h1 align="center">QBIT</h1>
 
-1. Ejecutá `install-qbit-extension.bat` del paquete. Copia la extensión y la consola a `%LOCALAPPDATA%\QBIT Extension`, registra el enlace local que abre la consola y muestra Chrome.
-2. En `chrome://extensions`, activá **Modo de desarrollador** y elegí **Cargar descomprimida**.
-3. Seleccioná `%LOCALAPPDATA%\QBIT Extension\extension` y recargá las pestañas de QBIT y del proveedor de IA.
-4. Iniciá sesión en [QBIT](https://gotti23b.github.io/QBIT/) y en ChatGPT o Arena.ai. También se reconocen Gemini, Claude, DeepSeek, Qwen y Meta AI.
-5. Hacé clic en **Conectar IA** dentro de QBIT. Se abre QBIT Console; dejala abierta. Los comandos y respuestas prefabricadas se resuelven primero y las consultas restantes viajan a la pestaña activa de IA y vuelven al chat de QBIT.
+<p align="center">
+  <strong>Your AI-powered workspace across devices.</strong><br>
+  One place to chat, work with AI, use tools and connect your devices.
+</p>
 
-No configures API keys. La extensión escribe el mensaje en la página del proveedor y lee la respuesta visible en esa misma conversación.
+<p align="center">
+  <a href="https://qbit.uno/"><strong>Open QBIT</strong></a>
+  ·
+  <a href="https://github.com/Gotti23b/QBIT/releases"><strong>Downloads</strong></a>
+  ·
+  <a href="docs/extension-setup.md"><strong>Extension setup</strong></a>
+</p>
 
-La consola solo escucha en `127.0.0.1:17614`. También podés iniciarla con `start-qbit-console.bat`. Si Chrome muestra una confirmación al abrir la consola, aceptala.
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.6.43-22d3ee?style=flat-square" alt="Version 1.6.43">
+  <img src="https://img.shields.io/badge/platform-Web%20%7C%20Windows%20%7C%20Android-0b7285?style=flat-square" alt="Platforms: Web, Windows and Android">
+  <a href="https://github.com/Gotti23b/QBIT/actions/workflows/build-windows.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/Gotti23b/QBIT/build-windows.yml?branch=main&style=flat-square&label=Windows%20build" alt="Windows build status">
+  </a>
+</p>
 
-## Qué hay en cada carpeta
+---
 
-- `windows/electron/`: la app de escritorio QBIT Desktop. Abre el conector local y lo usa con la extensión de `browser-extension/`.
-- `browser-extension/`: **QBIT Desktop AI**, conecta QBIT Desktop con la pestaña de IA del navegador.
-- `extension/`: **QBIT Web Bridge**, conecta QBIT Web con QBIT Desktop para ejecutar Artifacts autorizados.
-- `qbit-console.ps1`, `install-qbit-extension.*`, `start-qbit-console.bat`: modo independiente para usar QBIT Web con la consola de PowerShell, sin QBIT Desktop.
-- `.github/workflows/build-windows.yml`: arma el instalador y publica el release cuando cambia la `version` de `package.json`.
+## Overview
 
-QBIT Desktop y la consola independiente de PowerShell usan el mismo puerto (`127.0.0.1:17614`). Usá solo uno de esos dos servidores a la vez. Las dos extensiones incluidas en QBIT Desktop se conectan en paralelo al servidor de Electron.
+**QBIT** is a personal AI workspace designed to bring conversations, tools and connected devices together. Use it from the web, Windows desktop or Android, with integrations that let supported AI providers work alongside QBIT.
 
-La consola de PowerShell solo reenvía texto: no ejecuta comandos ni lo que escribe la IA.
+<p align="center">
+  <a href="https://qbit.uno/">
+    <img src="https://img.shields.io/badge/LAUNCH-qbit.uno-07111f?style=for-the-badge&logo=googlechrome&logoColor=22d3ee" alt="Launch QBIT">
+  </a>
+  <a href="https://github.com/Gotti23b/QBIT/releases">
+    <img src="https://img.shields.io/badge/GET_QBIT-Releases-07111f?style=for-the-badge&logo=github&logoColor=22d3ee" alt="Get QBIT releases">
+  </a>
+</p>
 
+## What you can do with QBIT
 
-## Controlar QBIT Desktop desde QBIT Web
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>💬 AI workspace</h3>
+      Chat in a focused workspace and connect supported AI providers through the browser integration.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🖥️ Windows desktop</h3>
+      Use QBIT Desktop, its built-in browser and desktop tools from one interface.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>📱 Android</h3>
+      Take QBIT to mobile and connect supported device features with the QBIT ecosystem.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧩 Browser integrations</h3>
+      Connect QBIT Web or Desktop with supported AI-provider tabs using the QBIT extensions.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚙️ Tools and automation</h3>
+      Work with QBIT tools for information, apps, files and supported device actions. Actions that require approval keep their confirmation step.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧊 AI Sandbox</h3>
+      Experiment with a 3D environment, objects, physics and AI-planned actions.
+    </td>
+  </tr>
+</table>
 
-La extensión permite que QBIT Web ejecute los Artifacts de QBIT Desktop:
+## Platforms
 
-1. Abrí QBIT Desktop; el puente local se inicia automáticamente.
-2. Cargá la carpeta `extension` desde `chrome://extensions` con el modo de desarrollador.
-3. Abrí QBIT Web e iniciá sesión.
-4. Activá **Control PC** en la barra superior.
-5. Dejá abierta una pestaña con sesión iniciada en ChatGPT, Gemini, Claude, DeepSeek, Qwen, Arena.ai o Meta AI. QBIT la usa como proveedor de IA.
+| Platform | What it offers | Get started |
+| --- | --- | --- |
+| **Web** | QBIT's web workspace | [Open qbit.uno](https://qbit.uno/) |
+| **Windows** | QBIT Desktop, built-in browser and desktop integration | [GitHub Releases](https://github.com/Gotti23b/QBIT/releases) |
+| **Android** | QBIT mobile app and supported device integrations | [GitHub Releases](https://github.com/Gotti23b/QBIT/releases) |
+| **Chrome-based browsers** | QBIT Web Bridge and QBIT Desktop AI extensions | [Setup guide](docs/extension-setup.md) |
 
-Las acciones que requieren autorización siguen mostrando la confirmación de QBIT Desktop. Si Desktop está cerrado o la extensión no está conectada, el control aparece desconectado y no se ejecutan acciones.
+## AI provider connection
 
-Dominios compatibles: `gotti23b.github.io/QBIT`, `qbit.uno` y `www.qbit.uno`.
+QBIT can connect with supported provider tabs, including:
+
+**ChatGPT · Gemini · Claude · DeepSeek · Qwen · Meta AI · Arena.ai**
+
+The browser-extension integration uses an existing signed-in provider tab: it sends the prompt through that page and reads the response shown there. In this mode, you don't need to configure a separate API key. Provider availability and behavior can vary.
+
+## Get started
+
+### 1. Use QBIT on the web
+
+Open **[qbit.uno](https://qbit.uno/)**.
+
+### 2. Install a desktop or Android build
+
+Visit **[GitHub Releases](https://github.com/Gotti23b/QBIT/releases)** and choose the build for your platform. Follow the instructions included with that release.
+
+### 3. Connect a browser extension
+
+For the manual Chrome setup, installation steps and the distinction between the extensions, see the **[Extension setup guide](docs/extension-setup.md)**.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `index.html`, `app.js`, `styles.css` | QBIT Web interface and application logic |
+| `windows/electron/` | Windows desktop application and built-in browser |
+| `browser-extension/` | QBIT Desktop AI browser integration |
+| `extension/` | QBIT Web Bridge |
+| `android-native/` | Native Android services and QBIT control plugin |
+| `qbit-sandbox.html`, `qbit-sandbox.js`, `qbit-sandbox.css` | 3D AI Sandbox |
+| `docs/` | Setup and project documentation |
+
+## Development
+
+The Windows desktop app is built with Electron.
+
+```bash
+npm install
+npm start
+```
+
+Run the repository's JavaScript syntax checks:
+
+```bash
+npm run check
+```
+
+Create a Windows installer:
+
+```bash
+npm run dist
+```
+
+## Project links
+
+- **Website:** [qbit.uno](https://qbit.uno/)
+- **Source code:** [GitHub repository](https://github.com/Gotti23b/QBIT)
+- **Downloads and releases:** [GitHub Releases](https://github.com/Gotti23b/QBIT/releases)
+- **Extension instructions:** [docs/extension-setup.md](docs/extension-setup.md)
+
+---
+
+<p align="center">
+  <sub>QBIT · An evolving project by <a href="https://github.com/Gotti23b">Gotti23b</a></sub>
+</p>
