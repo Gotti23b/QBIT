@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6.45-22d3ee?style=flat-square" alt="Version 1.6.45">
+  <img src="https://img.shields.io/badge/version-1.6.46-22d3ee?style=flat-square" alt="Version 1.6.46">
   <img src="https://img.shields.io/badge/platform-Web%20%7C%20Windows%20%7C%20Android-0b7285?style=flat-square" alt="Platforms: Web, Windows and Android">
   <a href="https://github.com/Gotti23b/QBIT/actions/workflows/build-windows.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/Gotti23b/QBIT/build-windows.yml?branch=main&style=flat-square&label=Windows%20build" alt="Windows build status">
@@ -29,17 +29,17 @@
 ## Download QBIT — Free
 
 <p align="center">
-  <a href="https://github.com/Gotti23b/QBIT/releases/download/v1.6.45/QBIT-Setup-1.6.45.exe">
+  <a href="https://github.com/Gotti23b/QBIT/releases/download/v1.6.46/QBIT-Setup-1.6.46.exe">
     <img src="https://img.shields.io/badge/Download_for_Windows-FREE-22d3ee?style=for-the-badge&logo=windows&logoColor=07111f" alt="Download QBIT for Windows — Free">
   </a>
   &nbsp;
-  <a href="https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.45/QBIT-Android-v1.6.45.apk">
+  <a href="https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.46/QBIT-Android-v1.6.46.apk">
     <img src="https://img.shields.io/badge/Download_for_Android-FREE-22d3ee?style=for-the-badge&logo=android&logoColor=07111f" alt="Download QBIT for Android — Free">
   </a>
 </p>
 
 <p align="center">
-  <sub>Latest release · Version 1.6.45 · Direct downloads</sub>
+  <sub>Latest release · Version 1.6.46 · Direct downloads</sub>
 </p>
 
 ---
@@ -97,9 +97,13 @@
 | Platform | What it offers | Get started |
 | --- | --- | --- |
 | **Web** | QBIT's web workspace | [Open qbit.uno](https://qbit.uno/) |
-| **Windows** | QBIT Desktop, built-in browser and desktop integration | [Download installer](https://github.com/Gotti23b/QBIT/releases/download/v1.6.45/QBIT-Setup-1.6.45.exe) |
-| **Android** | QBIT mobile app and supported device integrations | [Download APK](https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.45/QBIT-Android-v1.6.45.apk) |
+| **Windows** | QBIT Desktop, built-in browser and desktop integration | [Download installer](https://github.com/Gotti23b/QBIT/releases/download/v1.6.46/QBIT-Setup-1.6.46.exe) |
+| **Android** | QBIT mobile app and supported device integrations | [Download APK](https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.46/QBIT-Android-v1.6.46.apk) |
 | **Chrome-based browsers** | QBIT Web Bridge and QBIT Desktop AI extensions | [Setup guide](docs/extension-setup.md) |
+
+## QBIT Workspace
+
+Open the independent **Workspace** tab to browse a project folder, edit source files, inspect PDF and image previews, work with spreadsheet/document/presentation content, and request AI-proposed changes. AI edits are shown for review and are never saved automatically.
 
 ## AI provider connection
 

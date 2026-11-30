@@ -1784,6 +1784,99 @@ ipcMain.handle("qbit:media-control", async (_event, action) => {
   const labels = { play_pause: "Reproducir o pausar", next: "Siguiente pista", previous: "Pista anterior", stop: "Detener reproducción" };
   return { ok: true, message: labels[action] + "." };
 });
+
+let qbitWorkspaceRoot = null;
+function qbitWorkspaceAssertSender(event) {
+  if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud de Workspace no autorizada.");
+  if (!qbitWorkspaceRoot) throw new Error("Primero abrí una carpeta de proyecto.");
+}
+function qbitWorkspaceResolve(relativePath, allowRoot=false) {
+  if (!qbitWorkspaceRoot) throw new Error("No hay un proyecto abierto.");
+  const raw=String(relativePath ?? "");
+  if (!raw && allowRoot) return qbitWorkspaceRoot;
+  if (!raw || raw.length>900 || path.isAbsolute(raw) || /^[a-z]:/i.test(raw)) throw new Error("La ruta del proyecto no es válida.");
+  const parts=raw.replace(/\\/g,"/").split("/");
+  if (parts.some(part=>!part || part==="." || part===".." || part.includes("\\0"))) throw new Error("La ruta contiene segmentos no permitidos.");
+  const target=path.resolve(qbitWorkspaceRoot,...parts);
+  if (!target.startsWith(qbitWorkspaceRoot+path.sep)) throw new Error("La ruta intenta salir del proyecto.");
+  return target;
+}
+async function qbitWorkspaceCheckExisting(target) {
+  const stat=await fs.promises.lstat(target);
+  if (stat.isSymbolicLink()) throw new Error("Workspace no permite acceder a enlaces simbólicos.");
+  const real=await fs.promises.realpath(target);
+  if (real!==qbitWorkspaceRoot && !real.startsWith(qbitWorkspaceRoot+path.sep)) throw new Error("La ruta real sale de la carpeta del proyecto.");
+  return stat;
+}
+ipcMain.handle("qbit:workspace-open-folder", async event => {
+  if (!mainWindow || event.sender!==mainWindow.webContents) throw new Error("Solicitud no autorizada.");
+  const pick=await dialog.showOpenDialog(mainWindow,{title:"Abrir proyecto en QBIT Workspace",properties:["openDirectory"]});
+  if(pick.canceled||!pick.filePaths?.[0])return{ok:false,cancelled:true};
+  qbitWorkspaceRoot=await fs.promises.realpath(pick.filePaths[0]);
+  return{ok:true,name:path.basename(qbitWorkspaceRoot),path:qbitWorkspaceRoot};
+});
+ipcMain.handle("qbit:workspace-list", async (event, relativePath="") => {
+  qbitWorkspaceAssertSender(event);
+  const dir=qbitWorkspaceResolve(relativePath,true),stat=await qbitWorkspaceCheckExisting(dir);
+  if(!stat.isDirectory())throw new Error("La ubicación seleccionada no es una carpeta.");
+  const items=await fs.promises.readdir(dir,{withFileTypes:true});
+  const entries=[];
+  for(const item of items.slice(0,500)){
+    if(item.name.startsWith(".")&&[".git",".qbit"].includes(item.name))continue;
+    if(item.isSymbolicLink())continue;
+    const full=path.join(dir,item.name),rel=path.relative(qbitWorkspaceRoot,full).split(path.sep).join("/");
+    try{
+      const info=await fs.promises.lstat(full);
+      if(info.isSymbolicLink())continue;
+      if(info.isDirectory())entries.push({name:item.name,path:rel,type:"directory",size:0});
+      else if(info.isFile())entries.push({name:item.name,path:rel,type:"file",size:info.size,ext:path.extname(item.name).slice(1).toLowerCase()});
+    }catch{}
+  }
+  entries.sort((a,b)=>a.type===b.type?a.name.localeCompare(b.name):a.type==="directory"?-1:1);
+  return{ok:true,entries,relativePath:String(relativePath||""),projectName:path.basename(qbitWorkspaceRoot)};
+});
+ipcMain.handle("qbit:workspace-read", async (event, relativePath) => {
+  qbitWorkspaceAssertSender(event);
+  const target=qbitWorkspaceResolve(relativePath),stat=await qbitWorkspaceCheckExisting(target);
+  if(!stat.isFile())throw new Error("Solo se pueden abrir archivos.");
+  if(stat.size>20*1024*1024)throw new Error("El archivo supera el límite de lectura de 20 MB.");
+  const buffer=await fs.promises.readFile(target),ext=path.extname(target).slice(1).toLowerCase();
+  const textExt=new Set(["txt","md","markdown","csv","tsv","json","jsonc","log","ini","conf","env","html","htm","css","scss","less","js","cjs","mjs","ts","tsx","jsx","py","ps1","bat","cmd","xml","yml","yaml","sql","java","c","cpp","h","hpp","sh","toml","rs","go","php","rb","swift","kt","gradle","properties","gitignore","dockerfile"]);
+  let content=null;
+  if(textExt.has(ext)){
+    try{content=new TextDecoder("utf-8",{fatal:true}).decode(buffer);}catch{content=null;}
+  }
+  const mime=({pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp",svg:"image/svg+xml",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"})[ext]||"application/octet-stream";
+  return{ok:true,name:path.basename(target),path:String(relativePath),ext,size:stat.size,content,base64:content===null?buffer.toString("base64"):null,mime};
+});
+ipcMain.handle("qbit:workspace-write", async (event, relativePath, value, binary=false) => {
+  qbitWorkspaceAssertSender(event);
+  const target=qbitWorkspaceResolve(relativePath),stat=await qbitWorkspaceCheckExisting(target);
+  if(!stat.isFile())throw new Error("El destino no es un archivo.");
+  if(typeof value!=="string"||value.length>18*1024*1024)throw new Error("El contenido supera el límite permitido.");
+  const buffer=binary?Buffer.from(value,"base64"):Buffer.from(value,"utf8");
+  if(buffer.length>12*1024*1024)throw new Error("El archivo supera el límite de guardado de 12 MB.");
+  const temp=target+".qbit-tmp-"+crypto.randomBytes(5).toString("hex");
+  try{await fs.promises.writeFile(temp,buffer,{flag:"wx"});await fs.promises.rename(temp,target);}
+  catch(error){await fs.promises.rm(temp,{force:true}).catch(()=>{});throw error;}
+  return{ok:true,size:buffer.length};
+});
+ipcMain.handle("qbit:workspace-create-file", async (event, relativePath, content="") => {
+  qbitWorkspaceAssertSender(event);
+  const target=qbitWorkspaceResolve(relativePath);
+  if(typeof content!=="string"||content.length>200000)throw new Error("El contenido inicial es demasiado grande.");
+  await fs.promises.mkdir(path.dirname(target),{recursive:true});
+  try{await fs.promises.writeFile(target,content,{encoding:"utf8",flag:"wx"});}
+  catch(error){if(error.code==="EEXIST")throw new Error("Ya existe un archivo con ese nombre.");throw error;}
+  return{ok:true};
+});
+ipcMain.handle("qbit:workspace-create-folder", async (event, relativePath) => {
+  qbitWorkspaceAssertSender(event);
+  const target=qbitWorkspaceResolve(relativePath);
+  await fs.promises.mkdir(target,{recursive:false});
+  return{ok:true};
+});
+
 function resolveKnownUserPath(baseName, relativePath) {
   const baseKey = String(baseName || "").toLowerCase();
   const getBase = knownFolders[baseKey];

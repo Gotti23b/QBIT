@@ -23,6 +23,20 @@
 <link rel="stylesheet" href="mascot.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="markdown.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/theme/material-darker.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/codemirror.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/meta.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/javascript/javascript.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/xml/xml.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/css/css.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/python/python.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/markdown/markdown.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
 <script src="app.js" defer></script>
 <script src="mascot.js" defer></script>
 <script type="application/ld+json">
@@ -236,6 +250,7 @@
         <div class="sidebar-label">INICIO</div>
         <nav class="sidebar-nav">
           <button class="active" data-tab="chatView" type="button"><span class="nav-icon">⌂</span><span>Chat</span><span class="nav-arrow">›</span></button>
+          <button data-tab="workspaceView" type="button"><span class="nav-icon">▤</span><span>Workspace</span><span class="nav-arrow">›</span></button>
         </nav>
       </div>
       <div class="sidebar-pinned">
@@ -318,6 +333,49 @@
       <div id="quickCommands" class="list"><div class="empty">Todavía no hay comandos.</div></div>
     </aside>
   </div></section>
+
+
+<section id="workspaceView" class="hidden qbit-workspace-view">
+  <header class="ws-header">
+    <div class="ws-heading"><span class="eyebrow">ENTORNO DE TRABAJO</span><h2>Workspace</h2><p>Proyectos, archivos y herramientas en un solo lugar.</p></div>
+    <div class="ws-toolbar">
+      <button id="wsOpenFolder" class="primary" type="button">📁 Abrir proyecto</button>
+      <button id="wsNewFile" type="button" disabled>＋ Nuevo archivo</button>
+      <button id="wsSave" type="button" disabled>Guardar</button>
+      <button id="wsAskAI" type="button" disabled>✦ Consultar IA</button>
+    </div>
+  </header>
+  <input id="wsFolderFallback" class="hidden" type="file" webkitdirectory directory multiple>
+  <div class="ws-status-row"><span id="wsProjectName">Ningún proyecto abierto</span><span id="wsFileStatus" role="status">Elegí una carpeta para empezar.</span></div>
+  <div class="ws-layout">
+    <aside class="ws-explorer">
+      <div class="ws-pane-title"><span>EXPLORADOR</span><button id="wsRefresh" type="button" title="Actualizar archivos" disabled>↻</button></div>
+      <div id="wsBreadcrumb" class="ws-breadcrumb">PROYECTO</div>
+      <div id="wsFileList" class="ws-file-list"><div class="ws-empty"><span>▤</span><strong>Tu proyecto empieza acá</strong><small>Abrí una carpeta para explorar sus archivos.</small></div></div>
+    </aside>
+    <section class="ws-editor-pane">
+      <div class="ws-file-tabs"><span id="wsActiveFile">Sin archivo abierto</span><span id="wsDirtyMark" class="hidden">● Sin guardar</span><span id="wsFileType">—</span></div>
+      <div id="wsEditorHost" class="ws-editor-host"><div class="ws-welcome"><img src="qbit-icon.svg" alt=""><h3>Un espacio para crear</h3><p>Abrí un proyecto o creá un archivo. QBIT puede trabajar sobre el contenido cuando se lo pidas.</p><div class="ws-welcome-chips"><span>Código</span><span>Documentos</span><span>Planillas</span><span>Presentaciones</span><span>PDF</span></div></div></div>
+      <div id="wsPreviewHost" class="ws-preview-host hidden"></div>
+      <div class="ws-editor-footer"><span id="wsEditorMode">Editor listo</span><span id="wsEditorCount">0 caracteres</span></div>
+    </section>
+    <aside class="ws-ai-pane">
+      <div class="ws-pane-title"><span>ASISTENTE DEL PROYECTO</span><span class="ws-ai-dot"></span></div>
+      <p class="ws-ai-description">La IA trabaja con el archivo abierto y el contexto del proyecto. Nunca guarda cambios por su cuenta.</p>
+      <label for="wsAiInstruction">¿Qué querés hacer?</label>
+      <textarea id="wsAiInstruction" rows="5" placeholder="Ej.: Revisá este archivo, corregí el error y explicame qué cambiaste…" disabled></textarea>
+      <button id="wsAiRun" class="primary ws-ai-run" type="button" disabled>✦ Enviar instrucción</button>
+      <div id="wsAiStatus" class="ws-ai-status" role="status">Abrí un archivo editable para empezar.</div>
+      <div id="wsAiReview" class="ws-ai-review hidden">
+        <div class="ws-review-heading"><strong>Propuesta de cambios</strong><span>REVISIÓN</span></div>
+        <p id="wsAiSummary"></p>
+        <div class="ws-review-diff"><div><small>ANTES</small><pre id="wsAiBefore"></pre></div><div><small>PROPUESTA</small><pre id="wsAiAfter"></pre></div></div>
+        <div class="ws-review-actions"><button id="wsAiDiscard" type="button">Descartar</button><button id="wsAiApply" class="primary" type="button">Aplicar al editor</button></div>
+      </div>
+      <div class="ws-ai-safety"><span>⌁</span><div><strong>Vos tenés el control</strong><small>La IA propone. Vos revisás, aplicás y guardás.</small></div></div>
+    </aside>
+  </div>
+</section>
 
 <section id="sandboxView" class="hidden sandbox-workspace"><iframe id="sandboxFrame" title="QBIT AI Sandbox" src="qbit-sandbox.html" loading="lazy"></iframe></section>
   <section id="connectorView" class="hidden"><div class="card connector-card"><span class="eyebrow">CONEXIÓN DE IA</span><h2>Conectores de QBIT 🔌</h2><p class="muted">Conectá las extensiones de Chrome, Edge y Brave para usar la IA del navegador y comunicar QBIT Web con QBIT Desktop.</p><p id="connectorStatus" class="notice" aria-live="polite">Consultando el estado de las extensiones…</p><div class="connector-browser"><h3>Extensiones para Chrome, Edge y Brave</h3><p class="muted">Conectá el navegador que ya usás. QBIT carga las dos extensiones oficiales: Desktop AI (consulta a la IA del navegador) y Web Bridge (permite que QBIT Web solicite acciones a QBIT Desktop).</p><div class="connector-actions"><button id="connectorStart" class="primary" type="button">Conectar extensiones</button><button id="connectorStop" class="small" type="button">Desconectar</button></div><div class="connector-actions"><button id="connectorChrome" class="small" type="button">Abrir navegador con extensiones</button><button id="connectorFolder" class="small" type="button">Ver carpetas de extensiones</button></div><p class="muted small-note">«Abrir navegador con extensiones» inicia el puente local y abre un perfil separado con las dos extensiones cargadas. Si las instalaste manualmente, mantené activado el puente.</p></div><h3>Proveedores compatibles</h3><div class="connector-providers"><span>ChatGPT</span><span>Gemini</span><span>Claude</span><span>DeepSeek</span><span>Qwen</span><span>Arena</span><span>Meta AI</span></div><h3>Acciones de la IA</h3><p class="muted">Cuando la IA pide hacer algo en tu PC, QBIT te pregunta antes. Activá las que querés permitir siempre, sin preguntar. Ver la hora y la información de la PC nunca preguntan.</p><div id="aiAllowList" class="allow-list"></div><button id="aiAllowAll" class="small" type="button">Permitir todas</button><p class="muted small-note">⚠️ Con «Abrir una app, archivo, carpeta o sitio» permitido siempre, la IA puede abrir cosas de tu PC sin avisarte.</p></div></section>
