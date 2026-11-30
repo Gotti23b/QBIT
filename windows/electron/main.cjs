@@ -1876,7 +1876,6 @@ ipcMain.handle("qbit:workspace-create-file", async (event, relativePath, content
   qbitWorkspaceAssertSender(event);
   const target=qbitWorkspaceResolve(relativePath);
   if(typeof content!=="string"||content.length>200000)throw new Error("El contenido inicial es demasiado grande.");
-  await fs.promises.mkdir(path.dirname(target),{recursive:true});
   await qbitWorkspaceCheckParent(target);
   try{await fs.promises.writeFile(target,content,{encoding:"utf8",flag:"wx"});}
   catch(error){if(error.code==="EEXIST")throw new Error("Ya existe un archivo con ese nombre.");throw error;}
@@ -1885,7 +1884,7 @@ ipcMain.handle("qbit:workspace-create-file", async (event, relativePath, content
 ipcMain.handle("qbit:workspace-create-folder", async (event, relativePath) => {
   qbitWorkspaceAssertSender(event);
   const target=qbitWorkspaceResolve(relativePath);
-  await qbitWorkspaceCheckParent(path.join(target,".qbit-placeholder"));
+  await qbitWorkspaceCheckParent(target);
   await fs.promises.mkdir(target,{recursive:false});
   return{ok:true};
 });
