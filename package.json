@@ -1,6 +1,6 @@
 {
   "name": "qbit-desktop",
-  "version": "1.6.52",
+  "version": "1.6.53",
   "description": "QBIT Desktop",
   "private": true,
   "main": "windows/electron/main.cjs",
