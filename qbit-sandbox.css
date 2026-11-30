@@ -14,3 +14,9 @@
 .plane-switch button.active{color:#c9faff;border-color:#2d8798;background:#15343e}
 .editor-help{font-size:8px;color:#6e8591;line-height:1.5}
 @media(max-width:900px){.left-panel{overflow-y:auto}.transform-editor{padding:7px}.vector-grid{gap:3px}}
+
+/* Interactive object controls */
+.object-actions{margin:0 0 12px;padding:9px;border:1px solid #285260;border-radius:9px;background:#0c2029}
+.object-actions[hidden]{display:none}
+.object-actions button{background:#12313b;border-color:#286879;color:#c9faff}
+.object-actions small{display:block;margin-top:6px;color:#829da8;font-size:8px;line-height:1.45}
