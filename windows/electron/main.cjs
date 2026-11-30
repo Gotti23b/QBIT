@@ -1796,16 +1796,18 @@ function qbitWorkspaceResolve(relativePath, allowRoot=false) {
   if (!raw && allowRoot) return qbitWorkspaceRoot;
   if (!raw || raw.length>900 || path.isAbsolute(raw) || /^[a-z]:/i.test(raw)) throw new Error("La ruta del proyecto no es válida.");
   const parts=raw.replace(/\\/g,"/").split("/");
-  if (parts.some(part=>!part || part==="." || part===".." || part.includes("\\0"))) throw new Error("La ruta contiene segmentos no permitidos.");
+  if (parts.some(part=>!part || part==="." || part===".." || part.includes(":") || part.includes(String.fromCharCode(0)))) throw new Error("La ruta contiene segmentos no permitidos.");
   const target=path.resolve(qbitWorkspaceRoot,...parts);
-  if (!target.startsWith(qbitWorkspaceRoot+path.sep)) throw new Error("La ruta intenta salir del proyecto.");
+  const relative=path.relative(qbitWorkspaceRoot,target);
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("La ruta intenta salir del proyecto.");
   return target;
 }
 async function qbitWorkspaceCheckExisting(target) {
   const stat=await fs.promises.lstat(target);
   if (stat.isSymbolicLink()) throw new Error("Workspace no permite acceder a enlaces simbólicos.");
   const real=await fs.promises.realpath(target);
-  if (real!==qbitWorkspaceRoot && !real.startsWith(qbitWorkspaceRoot+path.sep)) throw new Error("La ruta real sale de la carpeta del proyecto.");
+  const relative=path.relative(qbitWorkspaceRoot,real);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("La ruta real sale de la carpeta del proyecto.");
   return stat;
 }
 ipcMain.handle("qbit:workspace-open-folder", async event => {
@@ -1869,7 +1871,8 @@ async function qbitWorkspaceCheckParent(target) {
     const stat=await fs.promises.lstat(current);
     if(stat.isSymbolicLink()||!stat.isDirectory())throw new Error("No se permiten enlaces ni rutas externas dentro del proyecto.");
     const real=await fs.promises.realpath(current);
-    if(real!==qbitWorkspaceRoot&&!real.startsWith(qbitWorkspaceRoot+path.sep))throw new Error("La carpeta de destino sale del proyecto.");
+    const relative=path.relative(qbitWorkspaceRoot,real);
+    if(relative.startsWith("..")||path.isAbsolute(relative))throw new Error("La carpeta de destino sale del proyecto.");
   }
 }
 ipcMain.handle("qbit:workspace-create-file", async (event, relativePath, content="") => {
