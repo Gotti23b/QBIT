@@ -1861,11 +1861,23 @@ ipcMain.handle("qbit:workspace-write", async (event, relativePath, value, binary
   catch(error){await fs.promises.rm(temp,{force:true}).catch(()=>{});throw error;}
   return{ok:true,size:buffer.length};
 });
+async function qbitWorkspaceCheckParent(target) {
+  const relative=path.relative(qbitWorkspaceRoot,path.dirname(target));
+  let current=qbitWorkspaceRoot;
+  for(const part of relative.split(path.sep).filter(Boolean)){
+    current=path.join(current,part);
+    const stat=await fs.promises.lstat(current);
+    if(stat.isSymbolicLink()||!stat.isDirectory())throw new Error("No se permiten enlaces ni rutas externas dentro del proyecto.");
+    const real=await fs.promises.realpath(current);
+    if(real!==qbitWorkspaceRoot&&!real.startsWith(qbitWorkspaceRoot+path.sep))throw new Error("La carpeta de destino sale del proyecto.");
+  }
+}
 ipcMain.handle("qbit:workspace-create-file", async (event, relativePath, content="") => {
   qbitWorkspaceAssertSender(event);
   const target=qbitWorkspaceResolve(relativePath);
   if(typeof content!=="string"||content.length>200000)throw new Error("El contenido inicial es demasiado grande.");
   await fs.promises.mkdir(path.dirname(target),{recursive:true});
+  await qbitWorkspaceCheckParent(target);
   try{await fs.promises.writeFile(target,content,{encoding:"utf8",flag:"wx"});}
   catch(error){if(error.code==="EEXIST")throw new Error("Ya existe un archivo con ese nombre.");throw error;}
   return{ok:true};
@@ -1873,6 +1885,7 @@ ipcMain.handle("qbit:workspace-create-file", async (event, relativePath, content
 ipcMain.handle("qbit:workspace-create-folder", async (event, relativePath) => {
   qbitWorkspaceAssertSender(event);
   const target=qbitWorkspaceResolve(relativePath);
+  await qbitWorkspaceCheckParent(path.join(target,".qbit-placeholder"));
   await fs.promises.mkdir(target,{recursive:false});
   return{ok:true};
 });
