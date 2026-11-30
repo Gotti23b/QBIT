@@ -25,7 +25,7 @@
   };
   const db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStorage } });
   const $ = id => document.getElementById(id);
-  const QBIT_VERSION = "1.6.25";
+  const QBIT_VERSION = "1.6.37";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
   let desktopControlEnabled = localStorage.getItem("qbit-desktop-control-enabled") === "true";
   let desktopExtensionConnected = false;
@@ -540,10 +540,24 @@
   }
   function activateTab(id){
     document.querySelectorAll("[data-tab]").forEach(x=>{const active=x.dataset.tab===id;x.classList.toggle("active",active);x.setAttribute("aria-current",active?"page":"false");});
-    ["chatView","connectorView","browserView","cloudView","androidReleasesView","mascotSettingsView","adminView"].forEach(view=>$(view).classList.toggle("hidden",view!==id));
+    ["chatView","connectorView","browserView","sandboxView","cloudView","androidReleasesView","mascotSettingsView","adminView"].forEach(view=>$(view).classList.toggle("hidden",view!==id));
     setMobileSidebarOpen(false);
     if(id==="mascotSettingsView")void loadPetSettings();if(id==="connectorView")void refreshConnectorStatus();if(id==="browserView")browserPageNotice("QBIT Browser está disponible. Elegí Abrir navegador o un acceso rápido.");if(id==="cloudView")void refreshCloudDevices();if(id==="androidReleasesView")void loadAndroidReleases();
   }
+  window.addEventListener("message", async event => {
+    const frame = $("sandboxFrame");
+    if (!frame || event.source !== frame.contentWindow || event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || data.type !== "qbit-sandbox:ask" || typeof data.id !== "string" || typeof data.prompt !== "string") return;
+    let response;
+    try {
+      if (!window.qbitPC?.askBrowserAI) throw new Error("Para conectar una IA al Sandbox, abrí QBIT Desktop y conectá una extensión de IA desde «Conector de IA».");
+      response = await window.qbitPC.askBrowserAI(data.prompt.slice(0, 10000));
+      frame.contentWindow.postMessage({ type: "qbit-sandbox:answer", id: data.id, ok: true, answer: String(response?.answer || response || "") }, window.location.origin);
+    } catch (error) {
+      frame.contentWindow.postMessage({ type: "qbit-sandbox:answer", id: data.id, ok: false, error: error?.message || "No se pudo consultar la IA." }, window.location.origin);
+    }
+  });
   function solveMathQuestion(message){
     let s=normalizeText(message);
     const match=s.match(/^cuanto es\s+(.+)$/);

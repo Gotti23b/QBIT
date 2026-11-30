@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080e14"><title>AI Sandbox · QBIT</title>
+<link rel="stylesheet" href="qbit-sandbox.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">◈</span><div><strong>AI SANDBOX</strong><small>LABORATORIO DE AGENTES · QBIT</small></div></div>
+  <div class="top-actions"><span id="simState" class="state-pill"><i></i> Simulación activa</span><button id="pauseBtn" class="tool-btn">Ⅱ Pausar</button><button id="resetBtn" class="tool-btn">↻ Reiniciar</button></div>
+</header>
+<main class="layout">
+  <aside class="left-panel">
+    <div class="panel-title"><span>CONSTRUCCIÓN</span><span class="tiny-tag">MUNDO 01</span></div>
+    <div class="mode-switch"><button class="mode active" data-mode="manual">✦ Manual</button><button class="mode" data-mode="assisted">◈ Con IA</button></div>
+    <div class="tool-section"><label>OBJETOS</label>
+      <button class="object-tool" data-create="box"><span>▰</span><span><b>Cubo</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="sphere"><span>●</span><span><b>Esfera</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="wall"><span>▤</span><span><b>Pared</b><small>Estructura fija</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="agent"><span>🤖</span><span><b>Agente</b><small>Unidad de prueba</small></span><kbd>＋</kbd></button>
+    </div>
+    <div class="tool-section"><label>ESCENARIO</label><button id="clearObjects" class="subtle-btn">⌫ Borrar objetos del escenario</button><button id="demoBtn" class="subtle-btn">✧ Cargar escenario de prueba</button></div>
+    <div class="tool-section properties"><label>OBJETO SELECCIONADO</label><div id="selectionInfo" class="selection-empty">Seleccioná un objeto en el mundo.</div><button id="deleteSelected" class="danger-btn" disabled>Eliminar selección</button></div>
+    <div class="left-foot"><span class="live-dot"></span> Físicas locales · aisladas del sistema</div>
+  </aside>
+  <section class="viewport-wrap">
+    <div class="viewport-head"><div><b>ESCENA 3D</b><span id="sceneCount">0 objetos</span></div><div class="view-hint">Arrastrá para orbitar · rueda para zoom · clic para seleccionar</div></div>
+    <div id="viewport"><div class="loading">Preparando mundo 3D…</div><div class="axis-label">X <i></i> Y <i></i> Z</div></div>
+    <div class="viewport-foot"><span>GRAVEDAD <b>9.82 m/s²</b></span><span>COLISIONES <b>ACTIVADAS</b></span><span>ENTORNO <b>LOCAL</b></span></div>
+  </section>
+  <aside class="right-panel">
+    <div class="panel-title"><span>AGENTE DE IA</span><span id="agentStatus" class="agent-status">SIN CONECTAR</span></div>
+    <div class="agent-card"><div class="agent-avatar">◎</div><div><b>Agente experimental</b><small id="agentDescription">Esperando una IA conectada</small></div></div>
+    <div class="agent-connect"><span class="connection-light"></span><div><b>Conector QBIT</b><small id="connectorText">Disponible en QBIT Desktop</small></div><button id="connectInfo" title="Información de conexión">ⓘ</button></div>
+    <div class="tool-section agent-goal"><label for="goalInput">INSTRUCCIÓN / OBJETIVO</label><textarea id="goalInput" placeholder="Ej.: Construí una habitación con una mesa y una caja."></textarea><button id="askAiBtn" class="primary-btn">◈ Enviar a la IA</button><small class="helper">La IA propone acciones estructuradas. El Sandbox valida cada acción antes de ejecutarla.</small></div>
+    <div class="tool-section"><div class="log-heading"><label>REGISTRO DE ACTIVIDAD</label><button id="clearLog" class="text-btn">Limpiar</button></div><div id="activityLog" class="activity-log"><div class="log-empty">Todavía no hay actividad.</div></div></div>
+    <div class="tool-section safety-note"><b>⛨ Entorno aislado</b><p>El agente solo puede modificar este mundo mediante acciones permitidas. No tiene acceso a archivos, aplicaciones ni al sistema operativo.</p></div>
+  </aside>
+</main>
+<div id="toast" class="toast" role="status"></div>
+<script type="module" src="qbit-sandbox.js"></script>
+</body></html>
