@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6.48-22d3ee?style=flat-square" alt="Version 1.6.48">
+  <img src="https://img.shields.io/badge/version-1.6.51-22d3ee?style=flat-square" alt="Version 1.6.51">
   <img src="https://img.shields.io/badge/platform-Web%20%7C%20Windows%20%7C%20Android-0b7285?style=flat-square" alt="Platforms: Web, Windows and Android">
   <a href="https://github.com/Gotti23b/QBIT/actions/workflows/build-windows.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/Gotti23b/QBIT/build-windows.yml?branch=main&style=flat-square&label=Windows%20build" alt="Windows build status">
@@ -113,7 +113,7 @@ QBIT can connect with supported provider tabs, including:
 
 The browser-extension integration uses an existing signed-in provider tab: it sends the prompt through that page and reads the response shown there. In this mode, you don't need to configure a separate API key. Provider availability and behavior can vary.
 
-For QBIT Web, the extension can also connect through the **QBIT AI Relay** at `api.qbit.uno`. The relay only routes requests and responses between the web app and the extension; it does not host or replace an AI provider. The extension continues using its existing provider-tab integration. The relay service source and Cloudflare deployment configuration are in [`api/`](api/).
+For QBIT Web, the installed extension receives requests directly from the open QBIT page through a same-device content-script bridge. No remote relay, `api.qbit.uno`, or external server is involved. The extension continues using its existing signed-in provider tabs (ChatGPT, Gemini, Claude, and others) and returns the response directly to QBIT.
 
 ## Get started
 
