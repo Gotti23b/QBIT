@@ -17,15 +17,43 @@
     <div class="tool-section"><label>OBJETOS</label>
       <button class="object-tool" data-create="box"><span>▰</span><span><b>Cubo</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
       <button class="object-tool" data-create="sphere"><span>●</span><span><b>Esfera</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="cylinder"><span>◉</span><span><b>Cilindro</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="cone"><span>▲</span><span><b>Cono</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="capsule"><span>⬭</span><span><b>Cápsula</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="plank"><span>▱</span><span><b>Tabla</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="ramp"><span>◢</span><span><b>Rampa</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
       <button class="object-tool" data-create="wall"><span>▤</span><span><b>Pared</b><small>Estructura fija</small></span><kbd>＋</kbd></button>
       <button class="object-tool" data-create="agent"><span>🤖</span><span><b>Agente</b><small>Unidad de prueba</small></span><kbd>＋</kbd></button>
     </div>
     <div class="tool-section"><label>ESCENARIO</label><button id="clearObjects" class="subtle-btn">⌫ Borrar objetos del escenario</button><button id="demoBtn" class="subtle-btn">✧ Cargar escenario de prueba</button></div>
-    <div class="tool-section properties"><label>OBJETO SELECCIONADO</label><div id="selectionInfo" class="selection-empty">Seleccioná un objeto en el mundo.</div><button id="deleteSelected" class="danger-btn" disabled>Eliminar selección</button></div>
+    <div class="tool-section properties"><label>OBJETO SELECCIONADO</label><div id="selectionInfo" class="selection-empty">Seleccioná un objeto en el mundo.</div>
+      <div id="transformEditor" class="transform-editor">
+        <div class="editor-caption">POSICIÓN · METROS</div>
+        <div class="vector-grid">
+          <label>X<input data-transform="x" type="number" step="0.01" value="0" disabled></label>
+          <label>Y<input data-transform="y" type="number" step="0.01" value="0" disabled></label>
+          <label>Z<input data-transform="z" type="number" step="0.01" value="0" disabled></label>
+        </div>
+        <div class="editor-caption">ROTACIÓN · GRADOS</div>
+        <div class="vector-grid">
+          <label>X<input data-transform="rx" type="number" step="1" value="0" disabled></label>
+          <label>Y<input data-transform="ry" type="number" step="1" value="0" disabled></label>
+          <label>Z<input data-transform="rz" type="number" step="1" value="0" disabled></label>
+        </div>
+        <button id="applyTransform" class="subtle-btn" disabled>Aplicar valores exactos</button>
+        <div class="nudge-grid">
+          <button data-nudge="y" data-step="0.25" disabled>↑ Elevar</button><button data-nudge="y" data-step="-0.25" disabled>↓ Bajar</button>
+          <button data-nudge="ry" data-step="-15" disabled>↶ Girar</button><button data-nudge="ry" data-step="15" disabled>↷ Girar</button>
+        </div>
+        <div class="editor-caption">PLANO DE ARRASTRE</div>
+        <div class="plane-switch"><button data-drag-plane="xz" class="active">XZ</button><button data-drag-plane="xy">XY</button><button data-drag-plane="yz">YZ</button></div>
+        <small class="editor-help">Atajos: Q/E girar · R/F subir/bajar · flechas mover</small>
+      </div>
+      <button id="deleteSelected" class="danger-btn" disabled>Eliminar selección</button></div>
     <div class="left-foot"><span class="live-dot"></span> Físicas locales · aisladas del sistema</div>
   </aside>
   <section class="viewport-wrap">
-    <div class="viewport-head"><div><b>ESCENA 3D</b><span id="sceneCount">0 objetos</span></div><div class="view-hint">Arrastrá para orbitar · rueda para zoom · clic para seleccionar</div></div>
+    <div class="viewport-head"><div><b>ESCENA 3D</b><span id="sceneCount">0 objetos</span></div><div class="view-hint">Arrastrá objetos para mover · rueda para zoom · clic para seleccionar</div></div>
     <div id="viewport"><div class="loading">Preparando mundo 3D…</div><div class="axis-label">X <i></i> Y <i></i> Z</div></div>
     <div class="viewport-foot"><span>GRAVEDAD <b>9.82 m/s²</b></span><span>COLISIONES <b>ACTIVADAS</b></span><span>ENTORNO <b>LOCAL</b></span></div>
   </section>
