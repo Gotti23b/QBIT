@@ -24,9 +24,17 @@
       <button class="object-tool" data-create="ramp"><span>◢</span><span><b>Rampa</b><small>Objeto dinámico</small></span><kbd>＋</kbd></button>
       <button class="object-tool" data-create="wall"><span>▤</span><span><b>Pared</b><small>Estructura fija</small></span><kbd>＋</kbd></button>
       <button class="object-tool" data-create="agent"><span>🤖</span><span><b>Agente</b><small>Unidad de prueba</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="door"><span>🚪</span><span><b>Puerta</b><small>Bisagra interactiva</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="button"><span>🔘</span><span><b>Botón</b><small>Activa mecanismos</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="lever"><span>🕹</span><span><b>Palanca</b><small>Interruptor mecánico</small></span><kbd>＋</kbd></button>
+      <button class="object-tool" data-create="vehicle"><span>🚙</span><span><b>Vehículo</b><small>Conducción física</small></span><kbd>＋</kbd></button>
     </div>
     <div class="tool-section"><label>ESCENARIO</label><button id="clearObjects" class="subtle-btn">⌫ Borrar objetos del escenario</button><button id="demoBtn" class="subtle-btn">✧ Cargar escenario de prueba</button></div>
     <div class="tool-section properties"><label>OBJETO SELECCIONADO</label><div id="selectionInfo" class="selection-empty">Seleccioná un objeto en el mundo.</div>
+      <div id="objectActions" class="object-actions" hidden>
+        <button id="interactSelected" class="subtle-btn" type="button">Interactuar</button>
+        <small id="objectActionHint"></small>
+      </div>
       <div id="transformEditor" class="transform-editor">
         <div class="editor-caption">POSICIÓN · METROS</div>
         <div class="vector-grid">
