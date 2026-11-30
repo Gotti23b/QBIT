@@ -11,6 +11,32 @@ const PROVIDERS = {
 let socket = null;
 let retryDelay = 1000;
 const waiting = new Map();
+
+const relaySockets = new Map();
+function relaySend(session,payload){if(session?.socket?.readyState!==WebSocket.OPEN)return false;try{session.socket.send(JSON.stringify(payload));return true;}catch{return false;}}
+async function handleQbitRelayRequest(session,message){
+ const id=String(message.id||"");
+ try{
+  const result=await runAI(String(message.message||"").slice(0,12000),message.provider||"auto");
+  let answer=String(result?.answer||"");
+  try{const processed=await chrome.tabs.sendMessage(session.tabId,{type:"QBIT_RELAY_PROCESS_ANSWER",answer});if(typeof processed?.answer==="string")answer=processed.answer;}catch{}
+  relaySend(session,{type:"response",id,ok:true,answer,provider:String(result?.provider||"")});
+ }catch(error){relaySend(session,{type:"response",id,ok:false,error:error?.message||String(error)});}
+}
+function connectQbitRelay(room,token,tabId){
+ if(!/^[0-9a-f-]{36}$/i.test(String(room||""))||!/^[0-9a-f]{64}$/i.test(String(token||"")))return Promise.reject(new Error("La sesión del relay no es válida."));
+ const previous=relaySockets.get(room);if(previous){clearInterval(previous.pingTimer);try{previous.socket.close(4001,"Nueva sesión QBIT");}catch{}relaySockets.delete(room);}
+ const params=new URLSearchParams({room,token,role:"extension"}),socket=new WebSocket("wss://api.qbit.uno/ws?"+params.toString()),session={socket,tabId,pingTimer:null};
+ return new Promise((resolve,reject)=>{
+  let settled=false;
+  const timeout=setTimeout(()=>{if(settled)return;settled=true;try{socket.close();}catch{}reject(new Error("api.qbit.uno no respondió al conectar la extensión."));},10000);
+  socket.onopen=()=>{if(settled)return;settled=true;clearTimeout(timeout);relaySockets.set(room,session);session.pingTimer=setInterval(()=>relaySend(session,{type:"ping"}),20000);resolve({ok:true,room});};
+  socket.onmessage=event=>{let m;try{m=JSON.parse(event.data);}catch{return;}if(m.type==="request")void handleQbitRelayRequest(session,m);else if(m.type==="peer_closed"){try{socket.close(4000,"QBIT Web se desconectó");}catch{}}};
+  socket.onerror=()=>{if(!settled){settled=true;clearTimeout(timeout);reject(new Error("No se pudo conectar con api.qbit.uno."));}try{socket.close();}catch{}};
+  socket.onclose=()=>{clearInterval(session.pingTimer);if(relaySockets.get(room)===session)relaySockets.delete(room);if(!settled){settled=true;clearTimeout(timeout);reject(new Error("Se cerró la conexión con api.qbit.uno."));}};
+ });
+}
+
 const QBIT_WEB_URLS=["https://gotti23b.github.io/QBIT/*","https://qbit.uno/*","https://www.qbit.uno/*"];
 const QBIT_WEB_ORIGINS=["https://gotti23b.github.io","https://qbit.uno","https://www.qbit.uno"];
 
@@ -135,6 +161,11 @@ async function runAI(message, requestedProvider) {
   return result;
 }
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if(message?.type==="QBIT_RELAY_CONNECT"){
+    if(!QBIT_WEB_ORIGINS.includes(sender?.origin)||!sender?.tab?.id){sendResponse({ok:false,error:"Origen de QBIT no autorizado."});return false;}
+    connectQbitRelay(String(message.room||""),String(message.token||""),sender.tab.id).then(sendResponse,error=>sendResponse({ok:false,error:error?.message||String(error)}));
+    return true;
+  }
   if (message?.type === "QBIT_DESKTOP_CONTROL_STATUS") {
     chrome.storage.local.get({qbitDesktopControlEnabled:false},s=>sendResponse({enabled:!!s.qbitDesktopControlEnabled,connected:!!socket&&socket.readyState===WebSocket.OPEN}));return true;
   }

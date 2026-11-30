@@ -1,0 +1,16 @@
+name = "qbit-ai-relay"
+main = "worker.js"
+compatibility_date = "2026-11-30"
+workers_dev = false
+
+routes = [
+  { pattern = "api.qbit.uno/*", zone_name = "qbit.uno" }
+]
+
+[[durable_objects.bindings]]
+name = "QBIT_RELAY"
+class_name = "QbitRelayRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["QbitRelayRoom"]

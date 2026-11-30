@@ -9,6 +9,24 @@
     desktopControlEnabled=!!event.data.enabled;
     chrome.runtime.sendMessage({type:"QBIT_DESKTOP_CONTROL_SET",enabled:desktopControlEnabled}).then(s=>{desktopConnected=!!s?.connected;publishDesktopStatus();}).catch(()=>{desktopConnected=false;publishDesktopStatus();});
   });
+  window.addEventListener("message",event=>{
+    if(event.source!==window||event.origin!==location.origin)return;
+    const data=event.data;if(data?.source!=="QBIT_WEB"||data?.type!=="QBIT_RELAY_CONNECT")return;
+    if(typeof data.room!=="string"||!/^[0-9a-f-]{36}$/i.test(data.room)||typeof data.token!=="string"||!/^[0-9a-f]{64}$/i.test(data.token))return;
+    chrome.runtime.sendMessage({type:"QBIT_RELAY_CONNECT",room:data.room,token:data.token})
+      .then(result=>window.postMessage({source:"QBIT_EXTENSION",type:"QBIT_RELAY_CONNECT_STATUS",room:data.room,ok:!!result?.ok,error:result?.error||""},location.origin))
+      .catch(error=>window.postMessage({source:"QBIT_EXTENSION",type:"QBIT_RELAY_CONNECT_STATUS",room:data.room,ok:false,error:error?.message||"No se pudo iniciar el relay."},location.origin));
+  });
+  window.addEventListener("message",event=>{
+    if(event.source!==window||event.origin!==location.origin)return;
+    const data=event.data;if(data?.source!=="QBIT_WEB"||data?.type!=="SANDBOX_AI_PROMPT"||typeof data.id!=="string"||typeof data.prompt!=="string")return;
+    chrome.runtime.sendMessage({type:"QBIT_WEB_AI_PROMPT",message:data.prompt.slice(0,10000)})
+      .then(async result=>{
+        const answer=result?.ok?await processAIAnswer(result.answer):"";
+        window.postMessage({source:"QBIT_EXTENSION",type:"SANDBOX_AI_RESULT",id:data.id,ok:!!result?.ok,answer:String(answer||""),provider:String(result?.provider||""),error:result?.error||""},location.origin);
+      })
+      .catch(error=>window.postMessage({source:"QBIT_EXTENSION",type:"SANDBOX_AI_RESULT",id:data.id,ok:false,error:error?.message||"QBIT Extension no pudo consultar la IA."},location.origin));
+  });
   async function processAIAnswer(answer){
     const original=String(answer||"");if(!desktopControlEnabled)return original;
     const calls=[];
@@ -94,9 +112,14 @@
     scan();
   }
 
-  chrome.runtime.onMessage.addListener(message => {
-    if (message?.type === "QBIT_CONSOLE_STATUS_CHANGED") { updateConsoleButton(message.connected); desktopConnected=!!message.connected; publishDesktopStatus(); }
+  chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
+    if(message?.type==="QBIT_RELAY_PROCESS_ANSWER"){
+      processAIAnswer(message.answer).then(answer=>sendResponse({answer})).catch(()=>sendResponse({answer:String(message.answer||"")}));
+      return true;
+    }
+    if(message?.type==="QBIT_CONSOLE_STATUS_CHANGED"){updateConsoleButton(message.connected);desktopConnected=!!message.connected;publishDesktopStatus();}
   });
+
 
   if (location.pathname.includes("local-ai.html")) location.replace("https://gotti23b.github.io/QBIT/");
   new MutationObserver(observe).observe(document.documentElement, { childList: true, subtree: true });
