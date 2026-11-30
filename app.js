@@ -25,7 +25,7 @@
   };
   const db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStorage } });
   const $ = id => document.getElementById(id);
-  const QBIT_VERSION = "1.6.37";
+  const QBIT_VERSION = "1.6.39";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
   let desktopControlEnabled = localStorage.getItem("qbit-desktop-control-enabled") === "true";
   let desktopExtensionConnected = false;
@@ -544,6 +544,26 @@
     setMobileSidebarOpen(false);
     if(id==="mascotSettingsView")void loadPetSettings();if(id==="connectorView")void refreshConnectorStatus();if(id==="browserView")browserPageNotice("QBIT Browser está disponible. Elegí Abrir navegador o un acceso rápido.");if(id==="cloudView")void refreshCloudDevices();if(id==="androidReleasesView")void loadAndroidReleases();
   }
+  function requestSandboxAIFromWebExtension(prompt) {
+    return new Promise((resolve, reject) => {
+      const id = "qbit-sandbox-web-" + (crypto.randomUUID?.() || (Date.now() + "-" + Math.random().toString(36).slice(2)));
+      const timeout = setTimeout(() => {
+        window.removeEventListener("message", onResult);
+        reject(new Error("QBIT Extension no respondió. Comprobá que esté instalada y que tengas una pestaña de IA abierta y conectada."));
+      }, 155000);
+      function onResult(event) {
+        if (event.source !== window || event.origin !== location.origin) return;
+        const result = event.data;
+        if (result?.source !== "QBIT_EXTENSION" || result?.type !== "SANDBOX_AI_RESULT" || result.id !== id) return;
+        clearTimeout(timeout);
+        window.removeEventListener("message", onResult);
+        if (result.ok) resolve(String(result.answer || ""));
+        else reject(new Error(result.error || "La extensión no pudo consultar la IA."));
+      }
+      window.addEventListener("message", onResult);
+      window.postMessage({ source: "QBIT_WEB", type: "SANDBOX_AI_PROMPT", id, prompt: String(prompt).slice(0, 10000) }, location.origin);
+    });
+  }
   window.addEventListener("message", async event => {
     const frame = $("sandboxFrame");
     if (!frame || event.source !== frame.contentWindow || event.origin !== window.location.origin) return;
@@ -551,8 +571,11 @@
     if (!data || data.type !== "qbit-sandbox:ask" || typeof data.id !== "string" || typeof data.prompt !== "string") return;
     let response;
     try {
-      if (!window.qbitPC?.askBrowserAI) throw new Error("Para conectar una IA al Sandbox, abrí QBIT Desktop y conectá una extensión de IA desde «Conector de IA».");
-      response = await window.qbitPC.askBrowserAI(data.prompt.slice(0, 10000));
+      if (window.qbitPC?.askBrowserAI) {
+        response = await window.qbitPC.askBrowserAI(data.prompt.slice(0, 10000));
+      } else {
+        response = await requestSandboxAIFromWebExtension(data.prompt);
+      }
       frame.contentWindow.postMessage({ type: "qbit-sandbox:answer", id: data.id, ok: true, answer: String(response?.answer || response || "") }, window.location.origin);
     } catch (error) {
       frame.contentWindow.postMessage({ type: "qbit-sandbox:answer", id: data.id, ok: false, error: error?.message || "No se pudo consultar la IA." }, window.location.origin);
