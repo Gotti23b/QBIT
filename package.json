@@ -1,6 +1,6 @@
 {
   "name": "qbit-desktop",
-  "version": "1.6.37",
+  "version": "1.6.38",
   "description": "QBIT Desktop",
   "private": true,
   "main": "windows/electron/main.cjs",
@@ -43,7 +43,8 @@
       "package.json",
       "qbit-sandbox.html",
       "qbit-sandbox.js",
-      "qbit-sandbox.css"
+      "qbit-sandbox.css",
+      "vendor/**/*"
     ],
     "win": {
       "target": [

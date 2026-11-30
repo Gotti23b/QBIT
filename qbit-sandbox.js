@@ -1,6 +1,6 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
-import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/controls/OrbitControls.js";
-import * as CANNON from "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js";
+import * as THREE from "./vendor/three.module.min.js";
+import { OrbitControls } from "./vendor/OrbitControls.js";
+import * as CANNON from "./vendor/cannon-es.js";
 const $=id=>document.getElementById(id);
 const viewport=$("viewport"),scene=new THREE.Scene();scene.background=new THREE.Color(0x080e14);scene.fog=new THREE.Fog(0x080e14,24,65);
 const camera=new THREE.PerspectiveCamera(48,1,.1,150);camera.position.set(10,9,12);
