@@ -25,7 +25,7 @@
   };
   const db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStorage } });
   const $ = id => document.getElementById(id);
-  const QBIT_VERSION = "1.6.48";
+  const QBIT_VERSION = "1.6.51";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
   let desktopControlEnabled = localStorage.getItem("qbit-desktop-control-enabled") === "true";
   let desktopExtensionConnected = false;
@@ -638,23 +638,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       window.addEventListener("message",onResult);
       window.postMessage({source:"QBIT_WEB",type:"SANDBOX_AI_PROMPT",id:requestId,prompt:cleanPrompt.slice(0,10000)},location.origin);
     });}
-    function apiRelay(){return new Promise((resolve,reject)=>{
-      const room=crypto.randomUUID(),bytes=crypto.getRandomValues(new Uint8Array(32)),token=Array.from(bytes,v=>v.toString(16).padStart(2,"0")).join(""),params=new URLSearchParams({room,token,role:"web"});
-      let socket,settled=false,ready=false;
-      const handshake=setTimeout(()=>finish(new Error("La extensión no se conectó al relay de QBIT.")),9000),responseTimer=setTimeout(()=>finish(new Error("La IA tardó demasiado en responder.")),155000);
-      function cleanup(){clearTimeout(handshake);clearTimeout(responseTimer);try{socket?.close(1000,"Solicitud finalizada");}catch{}}
-      function finish(error,value){if(settled)return;settled=true;cleanup();if(error)reject(error);else resolve(value);}
-      window.postMessage({source:"QBIT_WEB",type:"QBIT_RELAY_CONNECT",room,token},location.origin);
-      try{socket=new WebSocket("wss://api.qbit.uno/ws?"+params.toString());}catch(error){finish(error);return;}
-      socket.onmessage=event=>{let m;try{m=JSON.parse(event.data);}catch{return;}
-        if(m.type==="ready"&&!ready){ready=true;clearTimeout(handshake);try{socket.send(JSON.stringify({type:"request",id:requestId,provider:"auto",message:cleanPrompt}));}catch(error){finish(error);}return;}
-        if(m.type==="response"&&m.id===requestId){if(m.ok)finish(null,{answer:String(m.answer||""),provider:String(m.provider||"")});else finish(new Error(m.error||"La extensión no pudo consultar la IA."));return;}
-        if(m.type==="error"||m.type==="peer_closed")finish(new Error(m.error||"Se interrumpió la conexión con el conector de QBIT."));
-      };
-      socket.onerror=()=>finish(new Error("api.qbit.uno no está disponible."));
-      socket.onclose=event=>{if(!settled)finish(new Error(event.reason||"Se cerró la conexión con api.qbit.uno."));};
-    });}
-    return apiRelay().catch(error=>{console.warn("[QBIT AI Relay] Se usa el puente directo de compatibilidad:",error?.message||error);return directBridge();});
+    return directBridge();
   }
   window.addEventListener("message", async event => {
     const frame = $("sandboxFrame");
