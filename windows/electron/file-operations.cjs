@@ -102,7 +102,6 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     for (const item of items) {
       const dir = destinationFor(item);
       if (!dir || path.resolve(path.dirname(item.path)) === path.resolve(dir)) continue;
-      await fsp.mkdir(dir, { recursive: true });
       const target = await uniquePath(path.join(dir, item.name));
       plan.push({ item, target });
     }
@@ -112,7 +111,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     if (!yes) return { ok: true, cancelled: true, message: "Cancelaste la operación. No se movió ningún archivo." };
     let moved = 0;
     for (const p of plan) {
-      try { await fsp.rename(p.item.path, p.target); moved++; } catch {}
+      try { await fsp.mkdir(path.dirname(p.target), { recursive: true }); await fsp.rename(p.item.path, p.target); moved++; } catch {}
     }
     return { ok: true, message: "Moví " + moved + " de " + plan.length + " archivo(s).", moved, planned: plan.length };
   }
@@ -234,7 +233,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     const { target: root } = resolveFolder(args.base || "descargas", args.folder || "");
     const days = Math.max(30,Math.min(3650,Number(args.days)||180));
     const cutoff = Date.now()-days*86400000;
-    const tempExt = new Set([".tmp",".temp",".bak",".old",".dmp",".log"]);
+    const tempExt = new Set([".tmp",".temp",".bak",".old",".dmp"]);
     const candidates = (await walk(root,{recursive:true,maxFiles:2000})).filter(x=>tempExt.has(x.ext)||x.mtime.getTime()<cutoff);
     if (!candidates.length) return {ok:true,message:"No encontré archivos antiguos o temporales para revisar."};
     const sample=candidates.slice(0,12).map(x=>"• "+x.name+" · "+(x.size/1024).toFixed(1)+" KB").join("\n");
