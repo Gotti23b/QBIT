@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld("qbitPC", Object.freeze({
   createFolder: (base, relativePath) => ipcRenderer.invoke("qbit:create-folder", base, relativePath),
   createFile: (base, relativePath, content) => ipcRenderer.invoke("qbit:create-file", base, relativePath, content),
   searchFiles: query => ipcRenderer.invoke("qbit:search-files", query),
+  manageFiles: (action, args) => ipcRenderer.invoke("qbit:manage-files", String(action || ""), args && typeof args === "object" ? args : {}),
   getDisplayInfo: () => ipcRenderer.invoke("qbit:display-info"),
   getBrightnessInfo: () => ipcRenderer.invoke("qbit:brightness-info"),
   setBrightness: level => ipcRenderer.invoke("qbit:brightness-set", level),
