@@ -134,7 +134,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     const query = String(args.query || "").toLocaleLowerCase("es");
     const prefix = String(args.prefix || "");
     const suffix = String(args.suffix || "");
-    if ((!prefix && !suffix) || prefix.length > 60 || suffix.length > 60) throw new Error("Indicá un prefijo o sufijo de hasta 60 caracteres.");
+    if ((!prefix && !suffix) || prefix.length > 60 || suffix.length > 60 || !/^[\\p{L}\\p{N} _.-]*$/u.test(prefix) || !/^[\\p{L}\\p{N} _.-]*$/u.test(suffix)) throw new Error("Indicá un prefijo o sufijo de hasta 60 caracteres, usando letras, números, espacios, puntos, guiones o guiones bajos.");
     const items = (await walk(root, { recursive: false, maxFiles: 500 })).filter(x => !query || x.name.toLocaleLowerCase("es").includes(query));
     if (!items.length) return { ok: true, message: "No encontré archivos que coincidan." };
     const plan = items.map((x, i) => ({ from: x.path, to: path.join(root, prefix + path.basename(x.name, x.ext) + suffix + x.ext), name: x.name, index: i + 1 }));
@@ -148,6 +148,12 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     if (!yes) return { ok: true, cancelled: true, message: "Cancelaste el renombrado." };
     for (const p of plan) await fsp.rename(p.from, p.to);
     return { ok: true, message: "Renombré " + plan.length + " archivo(s).", count: plan.length };
+  }
+
+  async function hashFile(filePath) {
+    const hash = crypto.createHash("sha256");
+    for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
+    return hash.digest("hex");
   }
 
   async function duplicates(args) {
@@ -165,7 +171,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
       const hashed = new Map();
       for (const x of group) {
         try {
-          const hash = crypto.createHash("sha256").update(await fsp.readFile(x.path)).digest("hex");
+          const hash = await hashFile(x.path);
           if (!hashed.has(hash)) hashed.set(hash, []);
           hashed.get(hash).push(x);
         } catch {}
@@ -222,6 +228,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     if (!candidates.length) throw new Error("No encontré ese archivo en la carpeta indicada.");
     if (candidates.length > 1) throw new Error("Encontré varios archivos. Hacé la búsqueda más específica para evitar mover el archivo equivocado.");
     const item = candidates[0], dest = path.join(root,category(item.ext));
+    if (path.resolve(path.dirname(item.path)) === path.resolve(dest)) return {ok:true,message:"Ese archivo ya está en la carpeta "+category(item.ext)+"."};
     const target = await uniquePath(path.join(dest,item.name));
     const yes = await confirm("Mover archivo", "QBIT identificó "+item.name+" como «"+category(item.ext)+"».", "Destino: "+dest+"\n¿Querés moverlo?");
     if (!yes) return {ok:true,cancelled:true,message:"No moví el archivo."};
@@ -295,6 +302,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     const filter=String(args.query||"").toLocaleLowerCase("es");
     const items=(await walk(root,{recursive:false,maxFiles:500})).filter(x=>!filter||x.name.toLocaleLowerCase("es").includes(filter));
     if(!items.length)return{ok:true,message:"No encontré archivos para procesar."};
+    if(action==="move" && path.resolve(root)===path.resolve(destRoot))throw new Error("La carpeta de destino tiene que ser distinta de la carpeta de origen.");
     const yes=await confirm("Operación por lote", "QBIT va a "+(action==="copy"?"copiar ":"mover ")+items.length+" archivo(s).","Origen: "+root+"\nDestino: "+destRoot+"\nNo se sobrescribirán archivos existentes.");
     if(!yes)return{ok:true,cancelled:true,message:"Cancelaste la operación por lote."};
     await fsp.mkdir(destRoot,{recursive:true});let count=0;
