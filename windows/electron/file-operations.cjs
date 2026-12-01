@@ -10,7 +10,7 @@ const INSTALL_EXT = new Set([".exe",".msi",".msix",".appx",".apk"]);
 const CODE_EXT = new Set([".js",".ts",".jsx",".tsx",".py",".html",".css",".json",".xml",".yml",".yaml",".sql",".c",".cpp",".h",".java",".php",".sh",".ps1"]);
 const DOCUMENT_EXT = new Set([".pdf",".doc",".docx",".odt",".rtf",".txt",".md",".csv",".xls",".xlsx",".ppt",".pptx"]);
 const RISK_EXT = new Set([".exe",".msi",".bat",".cmd",".ps1",".vbs",".vbe",".js",".jse",".wsf",".scr",".com",".hta",".reg",".dll",".lnk"]);
-const SKIP_DIRS = new Set(["AppData","Windows","Program Files","Program Files (x86)","ProgramData","node_modules",".git","$Recycle.Bin","System Volume Information","Recovery"]);
+const SKIP_DIRS = new Set(["AppData","Windows","Program Files","Program Files (x86)","ProgramData","node_modules",".git","$Recycle.Bin","System Volume Information","Recovery","QBIT Backups"]);
 
 function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
   const fsp = fs.promises;
@@ -40,6 +40,15 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
   async function assertNoSymlink(target) {
     const st = await fsp.lstat(target);
     if (st.isSymbolicLink()) throw new Error("Por seguridad, QBIT no opera sobre enlaces simbólicos.");
+    return st;
+  }
+
+  async function assertDirectory(root) {
+    const st = await assertNoSymlink(root);
+    if (!st.isDirectory()) throw new Error("La ubicación elegida no es una carpeta.");
+    const real = await fsp.realpath(root);
+    const expected = path.resolve(root);
+    if (path.resolve(real) !== expected) throw new Error("La carpeta apunta a una ubicación indirecta. Elegí una carpeta normal.");
     return st;
   }
 
@@ -158,6 +167,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
 
   async function duplicates(args) {
     const { target: root } = resolveFolder(args.base || "documentos", args.folder || "");
+    await assertDirectory(root);
     const items = await walk(root, { recursive: true, maxFiles: 2000 });
     const bySize = new Map();
     for (const x of items) {
@@ -183,6 +193,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
 
   async function largest(args) {
     const { target: root } = resolveFolder(args.base || "inicio", args.folder || "");
+    await assertDirectory(root);
     const items = await walk(root, { recursive: true, maxFiles: 2500 });
     const top = items.sort((a,b)=>b.size-a.size).slice(0,20);
     return { ok:true, message: top.length ? "Archivos más grandes:\n"+top.map((x,i)=>(i+1)+". "+x.name+" · "+(x.size/1048576).toFixed(2)+" MB\n   "+x.path).join("\n") : "No encontré archivos en esa ubicación." };
@@ -190,6 +201,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
 
   async function storage(args) {
     const { target: root } = resolveFolder(args.base || "inicio", args.folder || "");
+    await assertDirectory(root);
     const items = await walk(root, { recursive: true, maxFiles: 3000 });
     const byExt = new Map(), byFolder = new Map();
     for (const x of items) {
@@ -238,6 +250,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
 
   async function cleanup(args) {
     const { target: root } = resolveFolder(args.base || "descargas", args.folder || "");
+    await assertDirectory(root);
     const days = Math.max(30,Math.min(3650,Number(args.days)||180));
     const cutoff = Date.now()-days*86400000;
     const tempExt = new Set([".tmp",".temp",".bak",".old",".dmp"]);
@@ -253,6 +266,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
 
   async function forgotten(args) {
     const { target: root } = resolveFolder(args.base || "documentos", args.folder || "");
+    await assertDirectory(root);
     const days = Math.max(30,Math.min(3650,Number(args.days)||180)), cutoff=Date.now()-days*86400000;
     const old=(await walk(root,{recursive:true,maxFiles:2000})).filter(x=>x.mtime.getTime()<cutoff).sort((a,b)=>a.mtime-b.mtime).slice(0,50);
     return{ok:true,message:old.length?"Archivos sin modificar hace más de "+days+" días:\n"+old.map(x=>"• "+x.name+" · "+x.mtime.toLocaleDateString("es-AR")+"\n  "+x.path).join("\n"):"No encontré archivos con esa antigüedad."};
@@ -276,6 +290,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
 
   async function suspicious(args) {
     const { target: root } = resolveFolder(args.base || "descargas", args.folder || "");
+    await assertDirectory(root);
     const items=await walk(root,{recursive:true,maxFiles:2000});
     const found=items.filter(x=>RISK_EXT.has(x.ext));
     return{ok:true,message:found.length?"Archivos que conviene revisar ("+found.length+"):\n"+found.slice(0,80).map(x=>"• "+x.name+" · "+x.ext+"\n  "+x.path).join("\n"):"No encontré extensiones ejecutables o potencialmente sensibles en esa ubicación.",note:"Esto es una revisión por extensión, no un análisis antivirus ni una confirmación de que un archivo sea malicioso."};
@@ -297,6 +312,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     const action=String(args.operation||"");
     if(!["copy","move"].includes(action))throw new Error("La operación por lote admite copy o move.");
     const {target:root}=resolveFolder(args.base||"descargas",args.folder||"");
+    await assertDirectory(root);
     const destBase=String(args.destinationBase||args.base||"descargas");
     const {target:destRoot}=resolveFolder(destBase,String(args.destinationFolder||"Organizados"));
     const filter=String(args.query||"").toLocaleLowerCase("es");
