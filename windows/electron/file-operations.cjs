@@ -134,7 +134,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
     const query = String(args.query || "").toLocaleLowerCase("es");
     const prefix = String(args.prefix || "");
     const suffix = String(args.suffix || "");
-    if ((!prefix && !suffix) || prefix.length > 60 || suffix.length > 60 || !/^[\\p{L}\\p{N} _.-]*$/u.test(prefix) || !/^[\\p{L}\\p{N} _.-]*$/u.test(suffix)) throw new Error("Indicá un prefijo o sufijo de hasta 60 caracteres, usando letras, números, espacios, puntos, guiones o guiones bajos.");
+    if ((!prefix && !suffix) || prefix.length > 60 || suffix.length > 60 || !/^[\p{L}\p{N} _.-]*$/u.test(prefix) || !/^[\p{L}\p{N} _.-]*$/u.test(suffix)) throw new Error("Indicá un prefijo o sufijo de hasta 60 caracteres, usando letras, números, espacios, puntos, guiones o guiones bajos.");
     const items = (await walk(root, { recursive: false, maxFiles: 500 })).filter(x => !query || x.name.toLocaleLowerCase("es").includes(query));
     if (!items.length) return { ok: true, message: "No encontré archivos que coincidan." };
     const plan = items.map((x, i) => ({ from: x.path, to: path.join(root, prefix + path.basename(x.name, x.ext) + suffix + x.ext), name: x.name, index: i + 1 }));
