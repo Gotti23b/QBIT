@@ -6,6 +6,7 @@ const { spawn } = require("node:child_process");
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { parseWebStoreExtensionId, downloadWebStoreExtension } = require("./chrome-webstore.cjs");
+const { createFileOperations } = require("./file-operations.cjs");
 const WebSocket = require("ws");
 let autoUpdater = null;
 try { ({ autoUpdater } = require("electron-updater")); } catch { autoUpdater = null; }
@@ -1972,6 +1973,13 @@ ipcMain.handle("qbit:brightness-adjust", async (_event, delta) => {
   if (method === "unsupported") return { ok: false, supported: false, message: "Windows no pudo modificar el brillo mediante WMI ni el plan de energía." };
   if (method.startsWith("failed:")) throw new Error("Windows no pudo modificar el brillo. Código: " + method);
   return { ok: true, message: "Brillo ajustado al " + target + "%." + (method === "powerplan" ? " Se aplicó mediante el plan de energía." : "") };
+});
+
+const qbitManageFiles = createFileOperations({ fs, path, app, dialog, shell, spawn });
+ipcMain.handle("qbit:manage-files", async (event, action, args = {}) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud de administración de archivos no autorizada.");
+  if (typeof action !== "string" || action.length > 40) throw new Error("La operación de archivos no es válida.");
+  return qbitManageFiles(action, args && typeof args === "object" ? args : {});
 });
 
 const qbitTimers=new Map();
