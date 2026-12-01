@@ -294,7 +294,7 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
   }
 
   async function batch(args) {
-    const action=String(args.action||"");
+    const action=String(args.operation||"");
     if(!["copy","move"].includes(action))throw new Error("La operación por lote admite copy o move.");
     const {target:root}=resolveFolder(args.base||"descargas",args.folder||"");
     const destBase=String(args.destinationBase||args.base||"descargas");
