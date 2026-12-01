@@ -46,9 +46,6 @@ function createFileOperations({ fs, path, app, dialog, shell, spawn }) {
   async function assertDirectory(root) {
     const st = await assertNoSymlink(root);
     if (!st.isDirectory()) throw new Error("La ubicación elegida no es una carpeta.");
-    const real = await fsp.realpath(root);
-    const expected = path.resolve(root);
-    if (path.resolve(real) !== expected) throw new Error("La carpeta apunta a una ubicación indirecta. Elegí una carpeta normal.");
     return st;
   }
 
