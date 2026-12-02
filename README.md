@@ -99,7 +99,7 @@
 | **Web** | QBIT's web workspace | [Open qbit.uno](https://qbit.uno/) |
 | **Windows** | QBIT Desktop, built-in browser and desktop integration | [Download installer](https://github.com/Gotti23b/QBIT/releases/download/v1.6.48/QBIT-Setup-1.6.48.exe) |
 | **Android** | QBIT mobile app and supported device integrations | [Download APK](https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.48/QBIT-Android-v1.6.48.apk) |
-| **Chrome-based browsers** | QBIT Web Bridge and QBIT Desktop AI extensions | [Setup guide](docs/extension-setup.md) |
+| **Chrome-based browsers** | One QBIT Extension for QBIT Web, QBIT Desktop and AI providers | [Setup guide](docs/extension-setup.md) |
 
 ## QBIT Workspace
 
@@ -113,7 +113,7 @@ QBIT can connect with supported provider tabs, including:
 
 The browser-extension integration uses an existing signed-in provider tab: it sends the prompt through that page and reads the response shown there. In this mode, you don't need to configure a separate API key. Provider availability and behavior can vary.
 
-For QBIT Web, the installed extension receives requests directly from the open QBIT page through a same-device content-script bridge. No remote relay, `api.qbit.uno`, or external server is involved. The extension continues using its existing signed-in provider tabs (ChatGPT, Gemini, Claude, and others) and returns the response directly to QBIT.
+The same installed QBIT Extension handles both QBIT Web and QBIT Desktop. It receives QBIT Web requests through content scripts, queries signed-in provider tabs, and sends approved Desktop Artifacts through the existing local connection. No separate Web Bridge extension or remote relay is required.
 
 ## Get started
 
@@ -127,7 +127,7 @@ Visit **[GitHub Releases](https://github.com/Gotti23b/QBIT/releases)** and choos
 
 ### 3. Connect a browser extension
 
-For the manual Chrome setup, installation steps and the distinction between the extensions, see the **[Extension setup guide](docs/extension-setup.md)**.
+For the manual Chrome setup, see the **[QBIT Extension setup guide](docs/extension-setup.md)**.
 
 ## Repository map
 
@@ -135,8 +135,7 @@ For the manual Chrome setup, installation steps and the distinction between the 
 | --- | --- |
 | `index.html`, `app.js`, `styles.css` | QBIT Web interface and application logic |
 | `windows/electron/` | Windows desktop application and built-in browser |
-| `browser-extension/` | QBIT Desktop AI browser integration |
-| `extension/` | QBIT Web Bridge |
+| `browser-extension/` | The single QBIT browser extension for Web, Desktop and AI providers |
 | `android-native/` | Native Android services and QBIT control plugin |
 | `qbit-sandbox.html`, `qbit-sandbox.js`, `qbit-sandbox.css` | 3D AI Sandbox |
 | `docs/` | Setup and project documentation |
