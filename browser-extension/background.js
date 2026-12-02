@@ -157,6 +157,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
   if (message?.type === "QBIT_DESKTOP_CONTROL_STATUS") {
+    if(!QBIT_WEB_ORIGINS.includes(sender?.origin)||!sender?.tab?.id){sendResponse({enabled:false,connected:!!socket&&socket.readyState===WebSocket.OPEN});return false;}
     chrome.storage.local.get({qbitDesktopControlEnabled:false},s=>sendResponse({enabled:!!s.qbitDesktopControlEnabled,connected:!!socket&&socket.readyState===WebSocket.OPEN}));return true;
   }
   if (message?.type === "QBIT_DESKTOP_CONTROL_SET") {
