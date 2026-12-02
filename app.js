@@ -25,7 +25,7 @@
   };
   const db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStorage } });
   const $ = id => document.getElementById(id);
-  const QBIT_VERSION = "1.6.56";
+  const QBIT_VERSION = "1.6.57";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
   let desktopControlEnabled = localStorage.getItem("qbit-desktop-control-enabled") === "true";
   let desktopExtensionConnected = false;
@@ -707,7 +707,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       if(accountDetail)accountDetail.textContent=u?(u.is_anonymous?"Modo invitado":"Cuenta QBIT"):"Elegí cómo entrar";
       if(changed&&u)loadHistory();
       if(!u){chatHistory=[];activeChatId=null;}
-      if(u)await startCloudPresence();
+      if(u&&!u.is_offline)await startCloudPresence();
     }).catch(error=>console.warn("[QBIT Auth] No se pudo cambiar la sesión:",error?.message||error));
     return sessionTransition;
   }
@@ -1978,7 +1978,10 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       const {data,error}=await db.auth.getSession();
       if(error)throw error;
       const savedUser=data.session?.user;
-      if(savedUser?.is_anonymous){pendingGuestUser=savedUser;session(null);authMessage("Tu sesión de invitado sigue disponible en este dispositivo.");return;}
+      if(savedUser?.is_anonymous){
+        if(savedUser.is_offline){pendingGuestUser=null;await session(savedUser);await refresh();return;}
+        pendingGuestUser=savedUser;session(null);authMessage("Tu sesión de invitado sigue disponible en este dispositivo.");return;
+      }
       if(savedUser){await session(savedUser);await refresh();return;}
       session(null);
     }catch(error){session(null);authMessage("No se pudo comprobar la sesión: "+(error?.message||"Error de conexión"),true);}
