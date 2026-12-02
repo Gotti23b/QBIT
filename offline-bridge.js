@@ -22,6 +22,7 @@
   }
   let clientOptions = {};
   function getRealClient() {
+    if (!navigator.onLine) return null;
     if (realClient) return realClient;
     if (!sdkAvailable()) return null;
     try {
@@ -39,6 +40,18 @@
   function offlineUser() {
     const id = "offline-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
     return { id, is_anonymous: true, is_offline: true, user_metadata: { app: "QBIT", offline: true } };
+  }
+  function createOfflineSession() {
+    let session = savedSession();
+    if (!session) {
+      const user = offlineUser();
+      session = { user, access_token: "offline-local", refresh_token: "offline-local", token_type: "bearer", expires_in: 0, expires_at: 0 };
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(session)); } catch {}
+    }
+    return session;
+  }
+  function isNetworkError(error) {
+    return /fetch|network|failed to fetch|networkerror|load failed|timeout/i.test(String(error?.message || error || ""));
   }
   function offlineQuery(table) {
     const query = { table, action: "select", payload: null, result: null };
@@ -74,13 +87,15 @@
         },
         async signInAnonymously(options) {
           const real = getRealClient();
-          if (real) return real.auth.signInAnonymously(options);
-          let session = savedSession();
-          if (!session) {
-            const user = offlineUser();
-            session = { user, access_token: "offline-local", refresh_token: "offline-local", token_type: "bearer", expires_in: 0, expires_at: 0 };
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(session)); } catch {}
+          if (real) {
+            try {
+              const result = await real.auth.signInAnonymously(options);
+              if (!result.error || !isNetworkError(result.error)) return result;
+            } catch (error) {
+              if (!isNetworkError(error)) throw error;
+            }
           }
+          const session = createOfflineSession();
           emit("SIGNED_IN", session);
           return { data: { user: session.user, session }, error: null };
         },
