@@ -3,7 +3,6 @@
   const STORAGE_KEY = "qbit-offline-session-v1";
   const listeners = new Set();
   let realClient = null;
-  let realClientPromise = null;
   const pendingAuthListeners = new Set();
 
   function savedSession() {
@@ -21,13 +20,12 @@
     const sdk = window.supabase;
     return sdk && sdk !== facade && typeof sdk.createClient === "function";
   }
+  let clientOptions = {};
   function getRealClient() {
     if (realClient) return realClient;
     if (!sdkAvailable()) return null;
     try {
-      realClient = window.supabase.createClient(window.QBIT_SUPABASE_URL, window.QBIT_SUPABASE_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
-      });
+      realClient = window.supabase.createClient(window.QBIT_SUPABASE_URL, window.QBIT_SUPABASE_KEY, clientOptions);
       for (const callback of pendingAuthListeners) {
         realClient.auth.onAuthStateChange(callback);
       }
@@ -63,9 +61,10 @@
     return chain;
   }
   const facade = {
-    createClient(url, key) {
+    createClient(url, key, options = {}) {
       window.QBIT_SUPABASE_URL = url;
       window.QBIT_SUPABASE_KEY = key;
+      clientOptions = options || {};
       const auth = {
         async getSession() {
           const real = getRealClient();
@@ -126,5 +125,48 @@
       if (data?.session) emit("SIGNED_IN", data.session);
     }).catch(error => console.warn("[QBIT Auth] No se pudo restaurar la sesión:", error));
   });
+  const externalResources = [
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+    "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/codemirror.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/meta.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/javascript/javascript.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/xml/xml.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/css/css.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/python/python.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/markdown/markdown.min.js",
+    "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js",
+    "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js",
+    "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
+    "https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js",
+    "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"
+  ];
+  let resourcesStarted = false;
+  async function loadExternalResources() {
+    if (resourcesStarted || !navigator.onLine) return;
+    resourcesStarted = true;
+    for (const href of [
+      "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/codemirror.min.css",
+      "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/theme/material-darker.min.css"
+    ]) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet"; link.href = href;
+      link.onerror = () => console.info("[QBIT] Recurso opcional no disponible:", href);
+      document.head.append(link);
+    }
+    for (const src of externalResources) {
+      await new Promise(resolve => {
+        const script = document.createElement("script");
+        script.src = src; script.async = false;
+        script.onload = () => {
+          if (src.includes("supabase-js")) window.dispatchEvent(new Event("qbit:supabase-ready"));
+          resolve();
+        };
+        script.onerror = () => { console.info("[QBIT] Recurso opcional no disponible:", src); resolve(); };
+        document.head.append(script);
+      });
+    }
+  }
   window.QBITOffline = Object.freeze({ isAvailable: () => !navigator.onLine, hasLocalSession: () => !!savedSession() });
+  window.addEventListener("load", () => setTimeout(loadExternalResources, 900), { once: true });
+  window.addEventListener("online", () => setTimeout(loadExternalResources, 250));
 })();
