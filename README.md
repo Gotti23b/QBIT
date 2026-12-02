@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6.54-22d3ee?style=flat-square" alt="Version 1.6.54">
+  <img src="https://img.shields.io/badge/version-1.6.58-22d3ee?style=flat-square" alt="Version 1.6.58">
   <img src="https://img.shields.io/badge/platform-Web%20%7C%20Windows%20%7C%20Android-0b7285?style=flat-square" alt="Platforms: Web, Windows and Android">
   <a href="https://github.com/Gotti23b/QBIT/actions/workflows/build-windows.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/Gotti23b/QBIT/build-windows.yml?branch=main&style=flat-square&label=Windows%20build" alt="Windows build status">
@@ -113,7 +113,7 @@ QBIT can connect with supported provider tabs, including:
 
 The browser-extension integration uses an existing signed-in provider tab: it sends the prompt through that page and reads the response shown there. In this mode, you don't need to configure a separate API key. Provider availability and behavior can vary.
 
-The same installed QBIT Extension handles both QBIT Web and QBIT Desktop. It receives QBIT Web requests through content scripts, queries signed-in provider tabs, and sends approved Desktop Artifacts through the existing local connection. No separate Web Bridge extension or remote relay is required.
+The same installed QBIT Extension handles both QBIT Web and QBIT Desktop. It receives QBIT Web requests through content scripts, queries signed-in provider tabs, and sends approved Desktop Artifacts through the existing local connection. No se instala una segunda extensión ni se necesita un relay remoto.
 
 ## Get started
 
