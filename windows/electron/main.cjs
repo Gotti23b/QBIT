@@ -7,6 +7,7 @@ const http = require("node:http");
 const crypto = require("node:crypto");
 const { parseWebStoreExtensionId, downloadWebStoreExtension } = require("./chrome-webstore.cjs");
 const { createFileOperations } = require("./file-operations.cjs");
+const { createSpotifyIntegration } = require("./spotify.cjs");
 const WebSocket = require("ws");
 let autoUpdater = null;
 try { ({ autoUpdater } = require("electron-updater")); } catch { autoUpdater = null; }
@@ -273,6 +274,49 @@ ipcMain.handle("qbit:auth-storage-remove", (event, key) => {
   return true;
 });
 ipcMain.handle("qbit:app-version", () => app.getVersion());
+const spotify = createSpotifyIntegration({ app, shell, safeStorage });
+
+ipcMain.handle("qbit:spotify-connect", async e => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.connect();
+});
+ipcMain.handle("qbit:spotify-disconnect", e => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.disconnect();
+});
+ipcMain.handle("qbit:spotify-status", async e => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.status();
+});
+ipcMain.handle("qbit:spotify-search", async (e, query, type, limit) => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.search(query, type, limit);
+});
+ipcMain.handle("qbit:spotify-playlists", async (e, limit) => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.playlists(limit);
+});
+ipcMain.handle("qbit:spotify-create-playlist", async (e, name, description, isPublic) => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.createPlaylist(name, description, isPublic);
+});
+ipcMain.handle("qbit:spotify-add-tracks", async (e, playlistId, uris) => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.addTracks(playlistId, uris);
+});
+ipcMain.handle("qbit:spotify-current", async e => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.currentPlayback();
+});
+ipcMain.handle("qbit:spotify-devices", async e => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.devices();
+});
+ipcMain.handle("qbit:spotify-playback", async (e, action, deviceId) => {
+  if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
+  return spotify.playback(action, deviceId);
+});
+
 
 function getAppRoot() {
   const candidates = [path.join(__dirname, ".."), path.join(__dirname, "..", "..")];
