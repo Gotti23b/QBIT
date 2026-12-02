@@ -2074,5 +2074,6 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     if(error)authMessage("No se pudo cerrar la sesión: "+error.message,true);
   });
   setAuthMode("signin");
+  if(!navigator.onLine)authMessage("Estás sin conexión. Podés entrar como invitado local; tus chats quedarán guardados en este dispositivo.");
   void restoreAuth();
 })();
