@@ -440,6 +440,7 @@
       <div class="card" style="margin-top:16px">
         <div class="row" style="justify-content:space-between;align-items:center"><h3>Mis playlists</h3><button id="spotifyLoadPlaylists" class="small" type="button">↻ Actualizar</button></div>
         <form id="spotifyCreateForm" class="row" style="gap:8px;flex-wrap:wrap"><input id="spotifyPlaylistName" placeholder="Nombre de la playlist" required style="flex:1"><button type="submit">Crear playlist</button></form>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><select id="spotifyTargetPlaylist" style="flex:1"><option value="">Elegí una playlist para agregar canciones</option></select><button id="spotifyAddSelected" type="button">Agregar seleccionadas</button></div>
         <div id="spotifyPlaylists" class="stack" style="margin-top:12px"><p class="muted">Vinculá Spotify para cargar tus playlists.</p></div>
       </div>
       <p class="muted small-note">La app de Spotify Developer y sus condiciones deben ser administradas por un adulto responsable. QBIT usa OAuth PKCE; no necesita ni almacena tu contraseña ni un Client Secret.</p>
