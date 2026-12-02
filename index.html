@@ -79,7 +79,47 @@
   <div class="login-divider"><span>O TAMBIÉN</span></div>
   <button id="continueGuestBtn" class="auth-guest-button" type="button">Continuar como invitado</button>
   <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
+  <div class="login-downloads" aria-label="Descargar QBIT">
+    <div class="login-downloads-heading"><span class="login-downloads-line"></span><span>O DESCARGÁ QBIT</span><span class="login-downloads-line"></span></div>
+    <div class="login-downloads-grid">
+      <a id="loginDownloadWindows" class="login-download-card" href="https://github.com/Gotti23b/QBIT/releases" target="_blank" rel="noopener">
+        <span class="login-download-icon" aria-hidden="true">▣</span>
+        <span class="login-download-copy"><strong>Windows</strong><small>Descargar para PC</small></span>
+        <span class="login-download-arrow" aria-hidden="true">↓</span>
+      </a>
+      <a id="loginDownloadAndroid" class="login-download-card" href="https://github.com/Gotti23b/QBIT/releases" target="_blank" rel="noopener">
+        <span class="login-download-icon" aria-hidden="true">▯</span>
+        <span class="login-download-copy"><strong>Android</strong><small>Descargar para celular</small></span>
+        <span class="login-download-arrow" aria-hidden="true">↓</span>
+      </a>
+    </div>
+    <p class="login-download-note">Siempre con la versión más reciente disponible.</p>
+  </div>
 </section>
+<script>
+(function () {
+  const links = [
+    { id: 'loginDownloadWindows', tag: /^v\\d+\\.\\d+\\.\\d+$/, asset: /\\.exe$/i },
+    { id: 'loginDownloadAndroid', tag: /^android-v\\d+\\.\\d+\\.\\d+$/, asset: /\\.apk$/i }
+  ];
+  fetch('https://api.github.com/repos/Gotti23b/QBIT/releases?per_page=100')
+    .then(response => { if (!response.ok) throw new Error('No se pudieron consultar las versiones'); return response.json(); })
+    .then(releases => {
+      for (const item of links) {
+        const release = releases
+          .filter(r => !r.draft && !r.prerelease && item.tag.test(r.tag_name || ''))
+          .sort((a, b) => new Date(b.published_at || b.created_at) - new Date(a.published_at || a.created_at))[0];
+        const asset = release?.assets?.find(a => item.asset.test(a.name || ''));
+        const button = document.getElementById(item.id);
+        if (button && asset?.browser_download_url) {
+          button.href = asset.browser_download_url;
+          button.dataset.version = release.tag_name;
+        }
+      }
+    })
+    .catch(() => {});
+})();
+</script>
 <!-- Portada pública (SEO) -->
 <style>
   /* Usa las variables de styles.css (--cyan, --surface, --line, --muted, etc.) */
@@ -285,7 +325,7 @@
         <div class="sidebar-account">
           <span class="sidebar-account-avatar">Q</span>
           <span class="sidebar-account-copy"><strong id="sidebarAccountName">Invitado</strong><small id="sidebarAccountDetail">Cuenta QBIT</small></span>
-          <span class="sidebar-version">1.6.47</span>
+          <span class="sidebar-version">1.6.55</span>
         </div>
         <button id="logoutBtn" class="sidebar-update-button" type="button">↪ Cambiar cuenta / salir</button>
         <div class="sidebar-update">
