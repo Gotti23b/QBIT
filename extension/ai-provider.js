@@ -474,6 +474,7 @@
   // directamente al content script. En QBIT Browser se usa el puente IPC nativo.
   if (typeof chrome !== "undefined" && chrome.runtime?.onMessage?.addListener) {
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (message?.type === "QBIT_AI_DIAGNOSE") { sendResponse(diagnose()); return false; }
       if (message?.type !== "QBIT_AI_PROMPT") return false;
       ask(String(message.message || "").slice(0, 12000))
         .then(result => sendResponse(result))
