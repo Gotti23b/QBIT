@@ -109,7 +109,7 @@ function createSpotifyIntegration({ app, shell, safeStorage }) {
 
   async function connect() {
     const id = clientId();
-    if (!/^[a-f0-9]{32}$/i.test(id)) {
+    if (!/^[a-z0-9]{32}$/i.test(id)) {
       throw new Error("Falta un Client ID válido. Un adulto responsable debe registrar la aplicación QBIT en Spotify for Developers y colocar {\"clientId\":\"CLIENT_ID\"} en " + configPath() + ". No compartas el Client Secret: QBIT usa PKCE y no lo necesita.");
     }
     if (!safeStorage.isEncryptionAvailable()) throw new Error("El almacenamiento cifrado de Windows no está disponible.");
