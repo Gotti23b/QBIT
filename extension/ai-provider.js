@@ -368,7 +368,7 @@
     return queryAll('[data-message-author-role="user"], [data-conversation-role="user"], [data-testid="user-message"]');
   }
 
-  const normalizeMessage = value => String(value || "").replace(/\\s+/g, " ").trim();
+  const normalizeMessage = value => String(value || "").replace(/\s+/g, " ").trim();
 
   async function waitForSubmission(editor, message, previousUserCount, ms = 10000) {
     const expected = normalizeMessage(message);
