@@ -714,6 +714,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
   function notice(t,error=false){$("adminMsg").textContent=t;$("adminMsg").className=t?(error?"notice error":"notice"):"";}
   function card(title,detail,actions){const c=node("div","item"),h=node("div","item-head"),a=node("div","item-actions");h.append(node("strong","",title));actions.forEach(x=>a.append(x));h.append(a);c.append(h);if(detail)c.append(node("p","muted",detail));return c;}
   async function refresh(){
+    if(user?.is_offline){categories=[];commands=[];responses=[];render();return;}
     const [a,b,c]=await Promise.all([
       db.from("qbit_categories").select("id,name").order("name"),
       db.from("qbit_commands").select("id,name,trigger_text,category_id").order("name"),
@@ -1991,6 +1992,10 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       const {data,error}=await db.auth.getSession();
       if(error)throw error;
       const savedUser=data.session?.user;
+      if(savedUser&&!navigator.onLine){
+        savedUser.is_offline=true;
+        pendingGuestUser=null;await session(savedUser);await refresh();return;
+      }
       if(savedUser?.is_anonymous){
         if(savedUser.is_offline){pendingGuestUser=null;await session(savedUser);await refresh();return;}
         pendingGuestUser=savedUser;session(null);authMessage("Tu sesión de invitado sigue disponible en este dispositivo.");return;
