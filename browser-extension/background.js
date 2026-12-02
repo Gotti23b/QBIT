@@ -1,4 +1,4 @@
-const CONSOLE_URL = "ws://127.0.0.1:17614/qbit-console";
+const DESKTOP_CONNECTOR_URL = "ws://127.0.0.1:17614/qbit-extension";
 const QBIT_WEB_URLS = ["https://gotti23b.github.io/QBIT/*", "https://qbit.uno/*", "https://www.qbit.uno/*"];
 const QBIT_WEB_ORIGINS = ["https://gotti23b.github.io", "https://qbit.uno", "https://www.qbit.uno"];
 const PROVIDERS = {
@@ -15,21 +15,21 @@ let retryDelay = 1000;
 let manuallyDisconnected = false;
 const waiting = new Map();
 
-async function broadcastConsoleStatus() {
+async function broadcastDesktopStatus() {
   const tabs = await chrome.tabs.query({ url: QBIT_WEB_URLS });
-  for (const tab of tabs) if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "QBIT_CONSOLE_STATUS_CHANGED", connected: !!socket && socket.readyState === WebSocket.OPEN }).catch(() => {});
+  for (const tab of tabs) if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "QBIT_DESKTOP_STATUS_CHANGED", connected: !!socket && socket.readyState === WebSocket.OPEN }).catch(() => {});
 }
 
-function connectConsole() {
+function connectDesktop() {
   if (manuallyDisconnected) return;
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-  try { socket = new WebSocket(CONSOLE_URL); }
-  catch (error) { console.warn("[QBIT Extension] No se pudo abrir QBIT Console:", error); scheduleReconnect(); return; }
+  try { socket = new WebSocket(DESKTOP_CONNECTOR_URL); }
+  catch (error) { console.warn("[QBIT Extension] No se pudo abrir QBIT Desktop:", error); scheduleReconnect(); return; }
   socket.onopen = () => {
     retryDelay = 1000;
     socket.send(JSON.stringify({ type: "hello", role: "qbit-extension", extension: chrome.runtime.id, version: chrome.runtime.getManifest().version }));
-    console.info("[QBIT Extension] Conectada a QBIT Console.");
-    broadcastConsoleStatus();
+    console.info("[QBIT Extension] Conectada a QBIT Desktop.");
+    broadcastDesktopStatus();
   };
   socket.onmessage = event => {
     let message;
@@ -60,14 +60,14 @@ function connectConsole() {
       });
     }
   };
-  socket.onclose = () => { socket = null; rejectWaiting("QBIT Console se desconectó."); broadcastConsoleStatus(); scheduleReconnect(); };
+  socket.onclose = () => { socket = null; rejectWaiting("QBIT Desktop se desconectó."); broadcastDesktopStatus(); scheduleReconnect(); };
   socket.onerror = () => { try { socket?.close(); } catch {} };
 }
 
 function scheduleReconnect() {
   const delay = retryDelay;
   retryDelay = Math.min(Math.round(retryDelay * 1.7), 10000);
-  setTimeout(connectConsole, delay);
+  setTimeout(connectDesktop, delay);
 }
 
 function rejectWaiting(error) {
@@ -76,26 +76,6 @@ function rejectWaiting(error) {
     pending.reject(new Error(error));
     waiting.delete(id);
   }
-}
-
-async function waitForConsole() {
-  const until = Date.now() + 30000;
-  while (Date.now() < until) {
-    if (socket?.readyState === WebSocket.OPEN) return;
-    connectConsole();
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  throw new Error("QBIT Console no respondió después de 30 segundos. Comprobá que QBIT Desktop esté abierto y conectado; el mensaje todavía no se envió.");
-}
-
-async function sendConsolePrompt(message) {
-  await waitForConsole();
-  return new Promise((resolve, reject) => {
-    const id = crypto.randomUUID();
-    const timer = setTimeout(() => { waiting.delete(id); reject(new Error("La IA sigue procesando la consulta. El mensaje ya fue enviado; revisá la pestaña del proveedor antes de volver a enviarlo.")); }, 900000);
-    waiting.set(id, { resolve, reject, timer });
-    socket.send(JSON.stringify({ type: "qbit_prompt", id, provider: "auto", message: String(message).slice(0, 12000) }));
-  });
 }
 
 async function sendPromptToTab(tabId, payload) {
@@ -166,12 +146,12 @@ async function runAI(message, requestedProvider) {
 }
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "QBIT_CONNECTOR_CONTROL") {
-    if (message.action === "connect") { manuallyDisconnected = false; connectConsole(); sendResponse({ ok: true }); }
+    if (message.action === "connect") { manuallyDisconnected = false; connectDesktop(); sendResponse({ ok: true }); }
     else if (message.action === "disconnect") {
       manuallyDisconnected = true;
       if (socket) { const old = socket; socket = null; old.close(); }
       rejectWaiting("Desconectado desde QBIT Extension.");
-      broadcastConsoleStatus();
+      broadcastDesktopStatus();
       sendResponse({ ok: true });
     } else if (message.action === "status") sendResponse({ connected: !!socket && socket.readyState === WebSocket.OPEN });
     return false;
@@ -204,6 +184,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 });
 
-connectConsole();
-chrome.runtime.onStartup.addListener(connectConsole);
-setInterval(() => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping" })); else connectConsole(); }, 20000);
+connectDesktop();
+chrome.runtime.onStartup.addListener(connectDesktop);
+setInterval(() => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping" })); else connectDesktop(); }, 20000);
