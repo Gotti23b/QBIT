@@ -70,6 +70,16 @@ contextBridge.exposeInMainWorld("qbitPC", Object.freeze({
   getAppVersion: () => ipcRenderer.invoke("qbit:app-version"),
   authStorageGet: key => ipcRenderer.invoke("qbit:auth-storage-get", String(key)),
   authStorageSet: (key, value) => ipcRenderer.invoke("qbit:auth-storage-set", String(key), String(value)),
+  spotifyConnect: () => ipcRenderer.invoke("qbit:spotify-connect"),
+  spotifyDisconnect: () => ipcRenderer.invoke("qbit:spotify-disconnect"),
+  spotifyStatus: () => ipcRenderer.invoke("qbit:spotify-status"),
+  spotifySearch: (query, type="track", limit=10) => ipcRenderer.invoke("qbit:spotify-search", String(query || ""), String(type || "track"), Number(limit) || 10),
+  spotifyPlaylists: (limit=20) => ipcRenderer.invoke("qbit:spotify-playlists", Number(limit) || 20),
+  spotifyCreatePlaylist: (name, description="", isPublic=false) => ipcRenderer.invoke("qbit:spotify-create-playlist", String(name || ""), String(description || ""), Boolean(isPublic)),
+  spotifyAddTracks: (playlistId, uris) => ipcRenderer.invoke("qbit:spotify-add-tracks", String(playlistId || ""), Array.isArray(uris) ? uris : []),
+  spotifyCurrentPlayback: () => ipcRenderer.invoke("qbit:spotify-current"),
+  spotifyDevices: () => ipcRenderer.invoke("qbit:spotify-devices"),
+  spotifyPlayback: (action, deviceId) => ipcRenderer.invoke("qbit:spotify-playback", String(action || ""), deviceId ? String(deviceId) : undefined),
   authStorageRemove: key => ipcRenderer.invoke("qbit:auth-storage-remove", String(key)),
   onUpdateState: callback => {
     if (typeof callback !== "function") return;
