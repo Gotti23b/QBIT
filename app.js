@@ -25,7 +25,7 @@
   };
   const db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStorage } });
   const $ = id => document.getElementById(id);
-  const QBIT_VERSION = "1.6.56";
+  const QBIT_VERSION = "1.6.57";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
   let desktopControlEnabled = localStorage.getItem("qbit-desktop-control-enabled") === "true";
   let desktopExtensionConnected = false;
@@ -626,9 +626,9 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
 
   function activateTab(id){
     document.querySelectorAll("[data-tab]").forEach(x=>{const active=x.dataset.tab===id;x.classList.toggle("active",active);x.setAttribute("aria-current",active?"page":"false");});
-    ["chatView","workspaceView","connectorView","browserView","sandboxView","cloudView","androidReleasesView","mascotSettingsView","adminView"].forEach(view=>$(view).classList.toggle("hidden",view!==id));
+    ["chatView","workspaceView","connectorView","spotifyView","browserView","sandboxView","cloudView","androidReleasesView","mascotSettingsView","adminView"].forEach(view=>$(view).classList.toggle("hidden",view!==id));
     setMobileSidebarOpen(false);
-    if(id==="workspaceView"&&wsRootName)void wsLoadDirectory();if(id==="mascotSettingsView")void loadPetSettings();if(id==="connectorView")void refreshConnectorStatus();if(id==="browserView")browserPageNotice("QBIT Browser está disponible. Elegí Abrir navegador o un acceso rápido.");if(id==="cloudView")void refreshCloudDevices();if(id==="androidReleasesView")void loadAndroidReleases();
+    if(id==="workspaceView"&&wsRootName)void wsLoadDirectory();if(id==="spotifyView")void refreshSpotify();if(id==="mascotSettingsView")void loadPetSettings();if(id==="connectorView")void refreshConnectorStatus();if(id==="browserView")browserPageNotice("QBIT Browser está disponible. Elegí Abrir navegador o un acceso rápido.");if(id==="cloudView")void refreshCloudDevices();if(id==="androidReleasesView")void loadAndroidReleases();
   }
   function requestSandboxAIFromWebExtension(prompt) {
     const requestId="qbit-web-"+(crypto.randomUUID?.()||(Date.now()+"-"+Math.random().toString(36).slice(2)));
@@ -1112,6 +1112,100 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
   document.querySelectorAll("[data-browser-url]").forEach(button=>button.addEventListener("click",()=>void openBrowserAt(button.dataset.browserUrl)));
   window.qbitPC?.onConnectorState?.(renderConnectorState);
   if(window.qbitPC?.isDesktop)void refreshConnectorStatus();else connectorNotice("Las extensiones y QBIT Browser están disponibles en QBIT Desktop para Windows.",true);
+  const spotifyNotice=(message,error=false)=>{const el=$("spotifyStatus");if(el){el.textContent=message;el.className=error?"notice error":"notice";}};
+  let spotifySearchTracks=[];
+  let spotifyPlaylistsCache=[];
+  function spotifyTrackLabel(track){return (track.name||"Canción")+" — "+(track.artists||[]).map(x=>x.name).join(", ");}
+  async function loadSpotifyPlaylists(){
+    if(!window.qbitPC?.isDesktop)return;
+    try{
+      spotifyPlaylistsCache=await window.qbitPC.spotifyPlaylists(50);
+      const host=$("spotifyPlaylists"),target=$("spotifyTargetPlaylist"),previous=target.value;
+      host.replaceChildren();target.replaceChildren();
+      const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Elegí una playlist para agregar canciones";target.append(placeholder);
+      spotifyPlaylistsCache.forEach(list=>{
+        const option=document.createElement("option");option.value=list.id;option.textContent=list.name;target.append(option);
+        const row=document.createElement("div");row.className="row";row.style.cssText="justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)";
+        const label=document.createElement("span");label.textContent=(list.name||"Playlist")+" · "+(list.tracks?.total??0)+" canciones";
+        const open=document.createElement("button");open.type="button";open.className="small";open.textContent="Abrir";open.addEventListener("click",()=>{if(list.external_urls?.spotify)void window.qbitPC.openUrl(list.external_urls.spotify);});
+        row.append(label,open);host.append(row);
+      });
+      if(previous&&spotifyPlaylistsCache.some(x=>x.id===previous))target.value=previous;
+      if(!spotifyPlaylistsCache.length)host.textContent="Todavía no tenés playlists.";
+    }catch(error){$("spotifyPlaylists").textContent=error.message||"No se pudieron cargar las playlists.";}
+  }
+  async function refreshSpotify(){
+    if(!window.qbitPC?.isDesktop){spotifyNotice("La integración de Spotify está disponible en QBIT Desktop para Windows.",true);$("spotifyConnect").disabled=true;return;}
+    $("spotifyConnect").disabled=false;
+    try{
+      const status=await window.qbitPC.spotifyStatus();
+      if(!status.connected){spotifyNotice(status.error?"Spotify no está conectado: "+status.error:"Spotify todavía no está vinculado.");$("spotifyNowPlaying").textContent="Conectá Spotify para consultar la reproducción.";return;}
+      spotifyNotice("Conectado como "+(status.displayName||"usuario de Spotify")+(status.product?" · "+status.product:"")+".");
+      await Promise.all([loadSpotifyPlaylists(),loadSpotifyPlayback(),loadSpotifyDevices()]);
+    }catch(error){spotifyNotice(error.message||"No pude consultar Spotify.",true);}
+  }
+  async function loadSpotifyPlayback(){
+    try{
+      const data=await window.qbitPC.spotifyCurrentPlayback();
+      if(!data?.item){$("spotifyNowPlaying").textContent="No hay ninguna canción reproduciéndose ahora.";return;}
+      $("spotifyNowPlaying").textContent=spotifyTrackLabel(data.item)+(data.is_playing?" · Reproduciendo":" · En pausa");
+    }catch(error){$("spotifyNowPlaying").textContent=error.message||"No pude consultar la reproducción.";}
+  }
+  async function loadSpotifyDevices(){
+    try{
+      const devices=await window.qbitPC.spotifyDevices(),select=$("spotifyDevice"),previous=select.value;
+      select.replaceChildren();const active=document.createElement("option");active.value="";active.textContent="Dispositivo activo";select.append(active);
+      devices.forEach(device=>{const option=document.createElement("option");option.value=device.id;option.textContent=device.name+(device.is_active?" · activo":"");select.append(option);});
+      if(previous&&devices.some(x=>x.id===previous))select.value=previous;
+    }catch(error){console.warn("[QBIT Spotify] No se pudieron cargar dispositivos:",error.message);}
+  }
+  $("spotifyConnect")?.addEventListener("click",async()=>{
+    $("spotifyConnect").disabled=true;spotifyNotice("Abriendo Spotify para autorizar QBIT…");
+    try{await window.qbitPC.spotifyConnect();spotifyNotice("¡Spotify quedó vinculado a QBIT!");await refreshSpotify();}
+    catch(error){spotifyNotice(error.message||"No se pudo vincular Spotify.",true);}
+    finally{$("spotifyConnect").disabled=false;}
+  });
+  $("spotifyDisconnect")?.addEventListener("click",async()=>{
+    if(!window.qbitPC?.isDesktop)return;
+    try{await window.qbitPC.spotifyDisconnect();spotifySearchTracks=[];$("spotifySearchResults").textContent="Los resultados aparecerán acá.";$("spotifyNowPlaying").textContent="Spotify desconectado.";$("spotifyPlaylists").textContent="Vinculá Spotify para cargar tus playlists.";spotifyNotice("Spotify se desconectó de QBIT.");}
+    catch(error){spotifyNotice(error.message||"No se pudo desconectar Spotify.",true);}
+  });
+  $("spotifyRefresh")?.addEventListener("click",()=>void refreshSpotify());
+  $("spotifyLoadPlaylists")?.addEventListener("click",()=>void loadSpotifyPlaylists());
+  $("spotifySearchForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();const query=$("spotifySearchQuery").value.trim();if(!query)return;
+    $("spotifySearchResults").textContent="Buscando…";
+    try{
+      spotifySearchTracks=await window.qbitPC.spotifySearch(query,"track",15);
+      const host=$("spotifySearchResults");host.replaceChildren();
+      if(!spotifySearchTracks.length){host.textContent="No encontré canciones con esa búsqueda.";return;}
+      spotifySearchTracks.forEach((track,index)=>{
+        const row=document.createElement("label");row.style.cssText="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer";
+        const check=document.createElement("input");check.type="checkbox";check.dataset.trackIndex=String(index);check.style.width="auto";
+        const copy=document.createElement("span");copy.style.flex="1";copy.textContent=spotifyTrackLabel(track)+(track.album?.name?" · "+track.album.name:"");
+        const open=document.createElement("button");open.type="button";open.className="small";open.textContent="Abrir";open.addEventListener("click",event=>{event.preventDefault();if(track.external_urls?.spotify)void window.qbitPC.openUrl(track.external_urls.spotify);});
+        row.append(check,copy,open);host.append(row);
+      });
+    }catch(error){$("spotifySearchResults").textContent=error.message||"Falló la búsqueda de Spotify.";}
+  });
+  $("spotifyAddSelected")?.addEventListener("click",async()=>{
+    const playlistId=$("spotifyTargetPlaylist").value;
+    const selected=[...$("spotifySearchResults").querySelectorAll('input[type="checkbox"]:checked')].map(input=>spotifySearchTracks[Number(input.dataset.trackIndex)]?.uri).filter(Boolean);
+    if(!playlistId||!selected.length){spotifyNotice("Elegí una playlist y marcá al menos una canción.",true);return;}
+    try{await window.qbitPC.spotifyAddTracks(playlistId,selected);spotifyNotice("Se agregaron "+selected.length+" canciones a la playlist.");}
+    catch(error){spotifyNotice(error.message||"No se pudieron agregar las canciones.",true);}
+  });
+  $("spotifyCreateForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();const name=$("spotifyPlaylistName").value.trim();if(!name)return;
+    try{await window.qbitPC.spotifyCreatePlaylist(name,"Creada desde QBIT",false);$("spotifyPlaylistName").value="";await loadSpotifyPlaylists();spotifyNotice("Playlist creada en Spotify.");}
+    catch(error){spotifyNotice(error.message||"No se pudo crear la playlist.",true);}
+  });
+  for(const [id,action] of [["spotifyPlay","play"],["spotifyPause","pause"],["spotifyPrevious","previous"],["spotifyNext","next"]]){
+    $(id)?.addEventListener("click",async()=>{
+      try{await window.qbitPC.spotifyPlayback(action,$("spotifyDevice").value||undefined);await loadSpotifyPlayback();spotifyNotice("Control enviado a Spotify.");}
+      catch(error){spotifyNotice(error.message||"Spotify no pudo ejecutar el control.",true);}
+    });
+  }
   function petSettingsMessage(text,error=false){const el=$("petSettingsNotice");if(!el)return;el.textContent=text;el.className=error?"notice error":"notice";}
   async function loadPetSettings(){
     if(!window.qbitPC?.isDesktop){$("petSettingsForm").classList.add("hidden");petSettingsMessage("Esta configuración está disponible en QBIT Desktop para Windows.",true);return;}
