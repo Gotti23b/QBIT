@@ -16,9 +16,9 @@
       // ChatGPT cambió su composer: ahora puede ser Lexical/ProseMirror y sus
       // turnos usan data-conversation-role en algunas versiones.
       editor: [
+        'form[data-chatgpt-composer] [data-composer-markdown][contenteditable="true"][role="textbox"]',
         '[data-testid="prompt-textarea"]',
         '[contenteditable="true"][data-lexical-editor="true"]',
-        'form[data-chatgpt-composer] [data-composer-markdown][contenteditable="true"][role="textbox"]',
         'form [contenteditable="true"][role="textbox"]',
         '#prompt-textarea',
         'div.ProseMirror[contenteditable="true"]',
@@ -27,9 +27,10 @@
       reply: ['[data-message-author-role="assistant"]', '[data-conversation-role="assistant"]', '[data-turn="assistant"]'],
       content: ['[data-markdown-text-style="assistant-message"]', '.markdown', '[class*="markdown"]'],
       send: [
+        'form[data-chatgpt-composer] button[type="submit"][aria-label="Enviar"]',
+        'form[data-chatgpt-composer] button[type="submit"]',
         'button[data-testid="send-button"]',
         '#composer-submit-button',
-        'form[data-chatgpt-composer] button[type="submit"]',
         'form button[type="submit"]',
         'button[aria-label*="Send prompt" i]',
         'button[aria-label*="Send" i]',
@@ -324,36 +325,67 @@
     return (editor.value ?? editor.innerText ?? "").trim();
   }
   // Consideramos "enviado" si el cuadro se vació, apareció una burbuja nueva o la IA empezó a generar.
-  async function waitSent(editor, previousCount, ms = 12000) {
-    const until = Date.now() + ms;
-    while (Date.now() < until) {
-      const current = findFirstVisible("editor") || editor;
-      if (!editorText(current) || isGenerating() || getReplies().length > previousCount) return true;
-      await sleep(150);
-    }
-    return false;
-  }
-  const findSendButton = editor => {
-    let candidates = findEvery("send");
+  const CHATGPT_SEND_SELECTOR = [
+    'button[data-testid="send-button"]',
+    '#composer-submit-button',
+    'button[type="submit"][aria-label="Enviar"]',
+    'button[type="submit"][aria-label="Send"]',
+    'button[type="submit"]'
+  ].join(",");
+
+  function findSendButton(editor) {
+    let candidates = [];
     if (provider === "ChatGPT" && editor) {
       const form = editor.closest("form");
       if (form) {
-        const scoped = [...form.querySelectorAll('button[data-testid="send-button"], #composer-submit-button, button[type="submit"], button[aria-label*="Send" i], button[aria-label*="Enviar" i]')];
-        if (scoped.length) candidates = scoped;
+        // Analizamos únicamente controles del formulario que contiene el editor.
+        // Así no confundimos enviar con botones de voz, adjuntos o controles externos.
+        candidates = [...form.querySelectorAll(CHATGPT_SEND_SELECTOR)];
       }
     }
-    return candidates.find(button =>
-      isVisible(button) &&
-      !button.disabled &&
-      button.getAttribute("aria-disabled") !== "true" &&
-      !/stop|detener|cancel|parar/i.test((button.getAttribute("aria-label") || "") + " " + (button.innerText || ""))
-    );
-  };
+    if (!candidates.length) candidates = findEvery("send");
+    return candidates.find(button => {
+      const label = (button.getAttribute("aria-label") || "") + " " +
+        (button.innerText || "") + " " + (button.getAttribute("data-testid") || "");
+      return isVisible(button) &&
+        !button.disabled &&
+        button.getAttribute("aria-disabled") !== "true" &&
+        !/stop|detener|cancel|parar|dictar|mic|voice|voz|adjunt|attach/i.test(label);
+    }) || null;
+  }
+
   async function waitSendButton(ms, editor) {
     const started = Date.now();
     let send = findSendButton(editor);
-    while (!send && Date.now() - started < ms) { await sleep(100); send = findSendButton(editor); }
+    while (!send && Date.now() - started < ms) {
+      await sleep(150);
+      send = findSendButton(editor); // Reanaliza el DOM en cada vuelta por si React reemplazó el botón.
+    }
     return send;
+  }
+
+  function getUserMessages() {
+    return queryAll('[data-message-author-role="user"], [data-conversation-role="user"], [data-testid="user-message"]');
+  }
+
+  const normalizeMessage = value => String(value || "").replace(/\s+/g, " ").trim();
+
+  async function waitForSubmission(editor, message, previousUserCount, ms = 10000) {
+    const expected = normalizeMessage(message);
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      const currentEditor = findFirstVisible("editor") || editor;
+      const currentText = normalizeMessage(editorText(currentEditor));
+      const newUserMessages = getUserMessages().slice(previousUserCount);
+      const matchingBubble = newUserMessages.some(node =>
+        normalizeMessage(node.innerText || node.textContent).includes(expected)
+      );
+      if (!currentText) return { confirmed: true, reason: "editor-cleared" };
+      if (matchingBubble) return { confirmed: true, reason: "user-message-visible" };
+      if (isGenerating()) return { confirmed: true, reason: "generation-started" };
+      await sleep(150);
+    }
+    return { confirmed: false, reason: "no-submission-signal" };
   }
   async function ask(message) {
     // La pestaña puede estar recargándose (Chrome la "duerme" si no la usás): esperamos el cuadro hasta 15 s.
@@ -369,36 +401,44 @@
     log("Respuestas antes de enviar:", previousCount, "| diagnóstico:", diagSummary());
     setEditor(editor, message);
     await sleep(250);
-    let send = await waitSendButton(15000, editor);
-    // Si el botón de enviar no se activó, el sitio no tomó el texto: probamos el plan B (pegado simulado).
-    if (!send && !(editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement)) {
-      log("El botón de enviar sigue apagado; pruebo pegar el texto.");
-      writePaste(editor, message);
-      await sleep(300);
-      send = await waitSendButton(4000, editor);
+    const previousUserCount = getUserMessages().length;
+    let send = await waitSendButton(12000, editor);
+    if (!send && provider === "ChatGPT") {
+      log("No encontré el botón por selector; analizo los botones submit del formulario del editor.");
+      send = await waitSendButton(5000, editor);
     }
-    // Probamos varias formas de enviar y verificamos que de verdad se haya mandado.
-    const attempts = [
-      () => { if (send) send.click(); else return false; },
-      () => { const b = findSendButton(editor) || editor.closest("form")?.querySelector('button[type="submit"]:not([disabled])'); if (b) b.click(); else return false; },
-      () => { const form = editor.closest("form"); if (form?.requestSubmit) form.requestSubmit(); else return false; },
-      () => {
-        // Último botón habilitado cerca del cuadro de texto; no usamos Enter
-        // porque requiere enfocar el editor y puede activar la pestaña.
-        let box = editor.parentElement;
-        for (let i = 0; i < 5 && box; i++, box = box.parentElement) {
-          const buttons = [...box.querySelectorAll('button:not([disabled]):not([aria-disabled="true"])')].filter(b => b.getClientRects().length && !/adjunt|attach|micr|voz|voice|model|herram|tool/i.test((b.getAttribute("aria-label") || "") + (b.innerText || "")));
-          if (buttons.length) { buttons.at(-1).click(); return; }
+    if (!send) {
+      throw new Error(`No encontré un botón de envío válido en ${provider}. El texto quedó en el cuadro y no lo envié. (diagnóstico: ${diagSummary()})`);
+    }
+
+    // Primer intento: un solo clic. No encadenamos clic + requestSubmit + botón vecino,
+    // porque una confirmación lenta podría provocar que el mismo mensaje se mande dos veces.
+    send.click();
+    let submission = await waitForSubmission(editor, message, previousUserCount, 10000);
+
+    // Único reintento: solo si el texto sigue intacto y no hay ninguna señal de envío.
+    // Volvemos a inspeccionar el DOM porque React puede haber sustituido el formulario.
+    if (!submission.confirmed) {
+      const currentEditor = findFirstVisible("editor") || editor;
+      const currentText = normalizeMessage(editorText(currentEditor));
+      const newUserMessages = getUserMessages().slice(previousUserCount);
+      const matchingBubble = newUserMessages.some(node =>
+        normalizeMessage(node.innerText || node.textContent).includes(normalizeMessage(message))
+      );
+      if (currentText === normalizeMessage(message) && !matchingBubble && !isGenerating()) {
+        log("El primer clic no produjo señales de envío; reanalizo el formulario y hago un único reintento seguro.");
+        const retryButton = await waitSendButton(3000, currentEditor);
+        if (retryButton) {
+          retryButton.click();
+          submission = await waitForSubmission(currentEditor, message, previousUserCount, 10000);
         }
-        return false;
       }
-    ];
-    let sent = false;
-    for (const attempt of attempts) {
-      if (attempt() === false) continue;
-      if (await waitSent(editor, previousCount)) { sent = true; break; }
     }
-    if (!sent) throw new Error(`Escribí el mensaje en ${provider} pero no pude enviarlo. Dejá esa pestaña visible e intentá de nuevo. (diagnóstico: ${diagSummary()})`);
+
+    if (!submission.confirmed) {
+      throw new Error(`No pude confirmar el envío de ${provider}. Para evitar duplicados, no vuelvo a hacer clic automáticamente. Revisá si el mensaje quedó enviado. (diagnóstico: ${diagSummary()})`);
+    }
+    log("Envío confirmado:", submission.reason);
 
     const startedAt = Date.now();
     let answer = "";
@@ -434,6 +474,7 @@
   // directamente al content script. En QBIT Browser se usa el puente IPC nativo.
   if (typeof chrome !== "undefined" && chrome.runtime?.onMessage?.addListener) {
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (message?.type === "QBIT_AI_DIAGNOSE") { sendResponse(diagnose()); return false; }
       if (message?.type !== "QBIT_AI_PROMPT") return false;
       ask(String(message.message || "").slice(0, 12000))
         .then(result => sendResponse(result))
