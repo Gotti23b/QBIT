@@ -13,11 +13,30 @@
   const PROVIDERS = {
     "ChatGPT": {
       hosts: ["chatgpt.com", "chat.openai.com"],
-      editor: ['#prompt-textarea', 'div.ProseMirror[contenteditable="true"]'],
-      reply: ['[data-message-author-role="assistant"]', '[data-turn="assistant"]'],
-      content: ['.markdown', '[class*="markdown"]'],
-      send: ['#composer-submit-button', 'button[data-testid="send-button"]', 'button[aria-label*="Send prompt"]', 'button[aria-label*="Enviar"]'],
-      stop: ['button[data-testid="stop-button"]', 'button[aria-label="Stop streaming"]']
+      // ChatGPT cambió su composer: ahora puede ser Lexical/ProseMirror y sus
+      // turnos usan data-conversation-role en algunas versiones.
+      editor: [
+        'form[data-chatgpt-composer] [data-composer-markdown][contenteditable="true"][role="textbox"]',
+        '[data-testid="prompt-textarea"]',
+        '[contenteditable="true"][data-lexical-editor="true"]',
+        'form [contenteditable="true"][role="textbox"]',
+        '#prompt-textarea',
+        'div.ProseMirror[contenteditable="true"]',
+        'textarea[name="prompt-textarea"]'
+      ],
+      reply: ['[data-message-author-role="assistant"]', '[data-conversation-role="assistant"]', '[data-turn="assistant"]'],
+      content: ['[data-markdown-text-style="assistant-message"]', '.markdown', '[class*="markdown"]'],
+      send: [
+        'form[data-chatgpt-composer] button[type="submit"][aria-label="Enviar"]',
+        'form[data-chatgpt-composer] button[type="submit"]',
+        'button[data-testid="send-button"]',
+        '#composer-submit-button',
+        'form button[type="submit"]',
+        'button[aria-label*="Send prompt" i]',
+        'button[aria-label*="Send" i]',
+        'button[aria-label*="Enviar" i]'
+      ],
+      stop: ['button[data-testid="stop-button"]', 'button[aria-label*="Stop streaming" i]', 'button[aria-label*="Stop generating" i]', 'button[aria-label*="Detener" i]']
     },
     "Arena.ai": {
       hosts: ["arena.ai"],
@@ -104,18 +123,44 @@
   }
 
   function getReplies() {
-    let nodes = findAll("reply").filter(node => !node.closest('[data-testid="user-message"], [data-message-author-role="user"]'));
-    // Si un selector coincide con un elemento y también con su hijo, nos quedamos con el de afuera.
+    // No usar solo el primer selector que encuentre coincidencias: ChatGPT puede
+    // hacer coincidir ese selector con la etiqueta accesible "ChatGPT dijo:"
+    // mientras que el contenido real aparece en otro contenedor del mismo turno.
+    let nodes = findEvery("reply").filter(node =>
+      !node.closest('[data-testid="user-message"], [data-message-author-role="user"], [data-conversation-role="user"]')
+    );
+    const labelOnly = /^(?:chatgpt|assistant|asistente)\s+(?:dijo|said)\s*:?$/i;
+    nodes = nodes.filter(node => !labelOnly.test((node.innerText || node.textContent || "").replace(/\s+/g, " ").trim()));
+    // Si varios selectores coinciden con el mismo turno, conservar el contenedor exterior.
     nodes = nodes.filter(node => !nodes.some(other => other !== node && other.contains(node)));
+    // findEvery agrupa por selector; recuperar el orden real del documento.
+    nodes.sort((a, b) => {
+      if (a === b) return 0;
+      const relation = a.compareDocumentPosition(b);
+      return relation & Node.DOCUMENT_POSITION_FOLLOWING ? -1 :
+        relation & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
+    });
     return cfg.arrange ? cfg.arrange(nodes) : nodes;
   }
   // La parte del mensaje que tiene el texto (ej.: el bloque .markdown de ChatGPT).
   function contentOf(node) {
     if (!node) return node;
+    // Algunos cambios de interfaz agregan encabezados accesibles como "ChatGPT dijo:"
+    // antes del contenido real. Elegimos el bloque visible con más texto, no el primer
+    // selector que coincida aunque solo contenga una etiqueta.
+    const candidates = [];
     for (const selector of cfg.content || []) {
-      try { const inner = node.querySelector(selector); if (inner) return inner; } catch {}
+      try {
+        for (const inner of node.querySelectorAll(selector)) {
+          if (!inner.closest("button, nav, header, [role=toolbar]")) {
+            const text = (inner.innerText || inner.textContent || "").trim();
+            if (text) candidates.push({ inner, length: text.length });
+          }
+        }
+      } catch {}
     }
-    return node;
+    candidates.sort((a, b) => b.length - a.length);
+    return candidates[0]?.inner || node;
   }
   const textOf = node => (node?.innerText || node?.textContent || "").trim();
   function replyText() { return textOf(contentOf(getReplies().at(-1))); }
@@ -165,9 +210,26 @@
       setter.call(editor, String(text));
       editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: String(text) }));
       editor.dispatchEvent(new Event("change", { bubbles: true }));
-    } else {
-      writeParagraphs(editor, text);
+      return;
     }
+    // ChatGPT usa editores controlados por React/Lexical. Cambiar el HTML
+    // directamente suele dejar el texto visualmente escrito pero no registrado.
+    if (provider === "ChatGPT" && editor.isContentEditable) {
+      editor.focus();
+      const selection = window.getSelection();
+      if (selection) {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      document.execCommand("delete", false);
+      const inserted = document.execCommand("insertText", false, String(text));
+      editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: String(text) }));
+      if (inserted && editorText(editor) === String(text).trim()) return;
+      log("ChatGPT no confirmó el texto por insertText; pruebo el método alternativo.");
+    }
+    writeParagraphs(editor, text);
   }
 
   // ── Respuesta completa ────────────────────────────────────────────────────
@@ -263,74 +325,127 @@
     return (editor.value ?? editor.innerText ?? "").trim();
   }
   // Consideramos "enviado" si el cuadro se vació, apareció una burbuja nueva o la IA empezó a generar.
-  async function waitSent(editor, previousCount, ms = 2500) {
+  const CHATGPT_SEND_SELECTOR = [
+    'button[data-testid="send-button"]',
+    '#composer-submit-button',
+    'button[type="submit"][aria-label="Enviar"]',
+    'button[type="submit"][aria-label="Send"]',
+    'button[type="submit"]'
+  ].join(",");
+
+  function findSendButton(editor) {
+    let candidates = [];
+    if (provider === "ChatGPT" && editor) {
+      const form = editor.closest("form");
+      if (form) {
+        // Analizamos únicamente controles del formulario que contiene el editor.
+        // Así no confundimos enviar con botones de voz, adjuntos o controles externos.
+        candidates = [...form.querySelectorAll(CHATGPT_SEND_SELECTOR)];
+      }
+    }
+    if (!candidates.length) candidates = findEvery("send");
+    return candidates.find(button => {
+      const label = (button.getAttribute("aria-label") || "") + " " +
+        (button.innerText || "") + " " + (button.getAttribute("data-testid") || "");
+      return isVisible(button) &&
+        !button.disabled &&
+        button.getAttribute("aria-disabled") !== "true" &&
+        !/stop|detener|cancel|parar|dictar|mic|voice|voz|adjunt|attach/i.test(label);
+    }) || null;
+  }
+
+  async function waitSendButton(ms, editor) {
+    const started = Date.now();
+    let send = findSendButton(editor);
+    while (!send && Date.now() - started < ms) {
+      await sleep(150);
+      send = findSendButton(editor); // Reanaliza el DOM en cada vuelta por si React reemplazó el botón.
+    }
+    return send;
+  }
+
+  function getUserMessages() {
+    return queryAll('[data-message-author-role="user"], [data-conversation-role="user"], [data-testid="user-message"]');
+  }
+
+  const normalizeMessage = value => String(value || "").replace(/\\s+/g, " ").trim();
+
+  async function waitForSubmission(editor, message, previousUserCount, ms = 10000) {
+    const expected = normalizeMessage(message);
     const until = Date.now() + ms;
     while (Date.now() < until) {
-      const current = findFirstVisible("editor") || editor;
-      if (!editorText(current) || isGenerating() || getReplies().length > previousCount) return true;
+      const currentEditor = findFirstVisible("editor") || editor;
+      const currentText = normalizeMessage(editorText(currentEditor));
+      const newUserMessages = getUserMessages().slice(previousUserCount);
+      const matchingBubble = newUserMessages.some(node =>
+        normalizeMessage(node.innerText || node.textContent).includes(expected)
+      );
+      if (!currentText) return { confirmed: true, reason: "editor-cleared" };
+      if (matchingBubble) return { confirmed: true, reason: "user-message-visible" };
+      if (isGenerating()) return { confirmed: true, reason: "generation-started" };
       await sleep(150);
     }
-    return false;
-  }
-  const findSendButton = () => findEvery("send")
-    .find(button => isVisible(button) && !button.disabled && button.getAttribute("aria-disabled") !== "true");
-  async function waitSendButton(ms) {
-    const started = Date.now();
-    let send = findSendButton();
-    while (!send && Date.now() - started < ms) { await sleep(100); send = findSendButton(); }
-    return send;
+    return { confirmed: false, reason: "no-submission-signal" };
   }
   async function ask(message) {
     // La pestaña puede estar recargándose (Chrome la "duerme" si no la usás): esperamos el cuadro hasta 15 s.
     let editor = findFirstVisible("editor");
     const editorWait = Date.now();
-    while (!editor && Date.now() - editorWait < 15000) { await sleep(300); editor = findFirstVisible("editor"); }
+    while (!editor && Date.now() - editorWait < 45000) { await sleep(300); editor = findFirstVisible("editor"); }
     if (!editor) throw new Error(`No encuentro el cuadro de mensaje de ${provider}. Recargá esa pestaña. (diagnóstico: ${diagSummary()})`);
     const idleStarted = Date.now();
-    while (isGenerating() && Date.now() - idleStarted < 120000) await sleep(500);
-    if (isGenerating()) throw new Error(`${provider} todavía está respondiendo otro mensaje.`);
+    while (isGenerating() && Date.now() - idleStarted < 300000) await sleep(500);
+    if (isGenerating()) throw new Error(`${provider} sigue ocupado con otra respuesta. Esperá a que termine y volvé a enviar.`);
     const previous = replyText();
     const previousCount = getReplies().length;
     log("Respuestas antes de enviar:", previousCount, "| diagnóstico:", diagSummary());
     setEditor(editor, message);
     await sleep(250);
-    let send = await waitSendButton(4000);
-    // Si el botón de enviar no se activó, el sitio no tomó el texto: probamos el plan B (pegado simulado).
-    if (!send && !(editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement)) {
-      log("El botón de enviar sigue apagado; pruebo pegar el texto.");
-      writePaste(editor, message);
-      await sleep(300);
-      send = await waitSendButton(4000);
+    const previousUserCount = getUserMessages().length;
+    let send = await waitSendButton(12000, editor);
+    if (!send && provider === "ChatGPT") {
+      log("No encontré el botón por selector; analizo los botones submit del formulario del editor.");
+      send = await waitSendButton(5000, editor);
     }
-    // Probamos varias formas de enviar y verificamos que de verdad se haya mandado.
-    const attempts = [
-      () => { if (send) send.click(); else return false; },
-      () => { const b = findSendButton() || editor.closest("form")?.querySelector('button[type="submit"]:not([disabled])'); if (b) b.click(); else return false; },
-      () => { const form = editor.closest("form"); if (form?.requestSubmit) form.requestSubmit(); else return false; },
-      () => {
-        // Último botón habilitado cerca del cuadro de texto; no usamos Enter
-        // porque requiere enfocar el editor y puede activar la pestaña.
-        let box = editor.parentElement;
-        for (let i = 0; i < 5 && box; i++, box = box.parentElement) {
-          const buttons = [...box.querySelectorAll('button:not([disabled]):not([aria-disabled="true"])')].filter(b => b.getClientRects().length && !/adjunt|attach|micr|voz|voice|model|herram|tool/i.test((b.getAttribute("aria-label") || "") + (b.innerText || "")));
-          if (buttons.length) { buttons.at(-1).click(); return; }
+    if (!send) {
+      throw new Error(`No encontré un botón de envío válido en ${provider}. El texto quedó en el cuadro y no lo envié. (diagnóstico: ${diagSummary()})`);
+    }
+
+    // Primer intento: un solo clic. No encadenamos clic + requestSubmit + botón vecino,
+    // porque una confirmación lenta podría provocar que el mismo mensaje se mande dos veces.
+    send.click();
+    let submission = await waitForSubmission(editor, message, previousUserCount, 10000);
+
+    // Único reintento: solo si el texto sigue intacto y no hay ninguna señal de envío.
+    // Volvemos a inspeccionar el DOM porque React puede haber sustituido el formulario.
+    if (!submission.confirmed) {
+      const currentEditor = findFirstVisible("editor") || editor;
+      const currentText = normalizeMessage(editorText(currentEditor));
+      const newUserMessages = getUserMessages().slice(previousUserCount);
+      const matchingBubble = newUserMessages.some(node =>
+        normalizeMessage(node.innerText || node.textContent).includes(normalizeMessage(message))
+      );
+      if (currentText === normalizeMessage(message) && !matchingBubble && !isGenerating()) {
+        log("El primer clic no produjo señales de envío; reanalizo el formulario y hago un único reintento seguro.");
+        const retryButton = await waitSendButton(3000, currentEditor);
+        if (retryButton) {
+          retryButton.click();
+          submission = await waitForSubmission(currentEditor, message, previousUserCount, 10000);
         }
-        return false;
       }
-    ];
-    let sent = false;
-    for (const attempt of attempts) {
-      if (attempt() === false) continue;
-      if (await waitSent(editor, previousCount)) { sent = true; break; }
     }
-    if (!sent) throw new Error(`Escribí el mensaje en ${provider} pero no pude enviarlo. Dejá esa pestaña visible e intentá de nuevo. (diagnóstico: ${diagSummary()})`);
+
+    if (!submission.confirmed) {
+      throw new Error(`No pude confirmar el envío de ${provider}. Para evitar duplicados, no vuelvo a hacer clic automáticamente. Revisá si el mensaje quedó enviado. (diagnóstico: ${diagSummary()})`);
+    }
+    log("Envío confirmado:", submission.reason);
 
     const startedAt = Date.now();
     let answer = "";
     let changedAt = 0;
     let generationObserved = false;
     let lastLog = 0;
-    while (Date.now() - startedAt < 120000) {
+    while (Date.now() - startedAt < 480000) {
       await sleep(350);
       const nodes = getReplies();
       const content = contentOf(nodes.at(-1));
@@ -355,14 +470,30 @@
     throw new Error(`No encontré la respuesta de ${provider} en la página. Puede que ${provider} haya cambiado su diseño (diagnóstico: ${diagSummary()}).`);
   }
 
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.type === "QBIT_AI_DIAGNOSE") { sendResponse(diagnose()); return; }
-    if (message?.type !== "QBIT_AI_PROMPT") return;
-    log("Extensión v" + chrome.runtime.getManifest().version + " · Mensaje recibido de QBIT:", String(message.message || "").slice(0, 80));
-    ask(String(message.message || "").slice(0, 12000))
-      .then(sendResponse, error => sendResponse({ ok: false, error: error?.message || String(error), provider }));
-    return true;
+  // En Chrome/Edge/Brave, el service worker de la extensión envía la consulta
+  // directamente al content script. En QBIT Browser se usa el puente IPC nativo.
+  if (typeof chrome !== "undefined" && chrome.runtime?.onMessage?.addListener) {
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (message?.type !== "QBIT_AI_PROMPT") return false;
+      ask(String(message.message || "").slice(0, 12000))
+        .then(result => sendResponse(result))
+        .catch(error => sendResponse({ ok: false, error: error?.message || String(error), provider }));
+      return true;
+    });
+  }
+
+  if (!window.qbitBrowserAI || typeof window.qbitBrowserAI.onPrompt !== "function") { log("El puente nativo de QBIT Browser no está disponible."); return; }
+  // En cada reinyección reemplazamos el callback del puente. El preload mantiene un único handler.
+  window.qbitBrowserAI.onPrompt(async (message,id)=>{
+    log("Solicitud recibida de QBIT:",String(message||"").slice(0,80));
+    try {
+      const result=await ask(String(message||"").slice(0,12000));
+      window.qbitBrowserAI.respond({id,ok:true,answer:result.answer,provider});
+    } catch(error) {
+      window.qbitBrowserAI.respond({id,ok:false,error:error?.message||String(error),provider});
+    }
   });
+  window.__QBIT_AI_PROVIDER_READY__ = true;
 
   // Si a los pocos segundos no aparece el cuadro de mensaje, dejamos el diagnóstico en la consola de la pestaña.
   setTimeout(() => { if (!findFirstVisible("editor")) { log("No veo el cuadro de mensaje todavía. Diagnóstico:"); console.table(diagnose().rows); } }, 6000);
