@@ -31,7 +31,7 @@ let petCursorHideTimer = null;
 let tray;
 let isQuitting = false;
 const backgroundLaunch = process.argv.includes("--qbit-background");
-let connectorServer=null,connectorSocket=null,webBridgeSocket=null;
+let connectorServer=null,connectorSocket=null;
 const connectorPending=new Map();
 const webArtifactPending=new Map();
 let petExpanded = false;
@@ -56,16 +56,11 @@ function sendPetSettings() {
 
 
 function connectorConnected(){return !!connectorSocket&&connectorSocket.readyState===WebSocket.OPEN;}
-function webBridgeConnected(){return !!webBridgeSocket&&webBridgeSocket.readyState===WebSocket.OPEN;}
 function notifyConnectorState(){
-  if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send("qbit:connector-state",{running:!!connectorServer,connected:connectorConnected(),webBridgeConnected:webBridgeConnected()});
+  if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send("qbit:connector-state",{running:!!connectorServer,connected:connectorConnected()});
 }
 function bundledExtensionVersion(){
   const dir=app.isPackaged?path.join(process.resourcesPath,"browser-extension"):path.join(getAppRoot(),"browser-extension");
-  try{return JSON.parse(fs.readFileSync(path.join(dir,"manifest.json"),"utf8")).version||null;}catch{return null;}
-}
-function bundledWebExtensionVersion(){
-  const dir=app.isPackaged?path.join(process.resourcesPath,"extension"):path.join(getAppRoot(),"extension");
   try{return JSON.parse(fs.readFileSync(path.join(dir,"manifest.json"),"utf8")).version||null;}catch{return null;}
 }
 function startConnectorServer(){
@@ -73,10 +68,10 @@ function startConnectorServer(){
   return new Promise((resolve,reject)=>{
     const server=new WebSocket.Server({host:"127.0.0.1",port:17614,path:"/qbit-console",maxPayload:65536});
     connectorServer=server;
-    server.once("listening",()=>{notifyConnectorState();resolve({ok:true,message:"Puente local iniciado. Las dos extensiones pueden conectarse en paralelo."});});
+    server.once("listening",()=>{notifyConnectorState();resolve({ok:true,message:"Conector local iniciado. Esperando QBIT Extension."});});
     server.once("error",err=>{
       connectorServer=null;
-      reject(new Error(err.code==="EADDRINUSE"?"El puerto 17614 ya está ocupado. Cerrá la consola independiente de QBIT o la otra instancia de QBIT.":err.message));
+      reject(new Error(err.code==="EADDRINUSE"?"El puerto 17614 ya está ocupado. Cerrá la otra instancia de QBIT.":err.message));
     });
     server.on("connection",(socket,request)=>{
       if(!/^chrome-extension:\/\/[a-p]{32}$/.test(String(request.headers.origin||""))){socket.close(1008,"Origen no permitido");return;}
@@ -85,19 +80,17 @@ function startConnectorServer(){
         let msg;
         try{msg=JSON.parse(String(raw));}catch{return;}
         if(msg.type==="hello"){
-          const role=msg.role==="desktop-ai"?"desktop-ai":msg.role==="web-bridge"?"web-bridge":!msg.role?"web-bridge":null;
-          if(!role){socket.close(1008,"Rol de extensión no reconocido");return;}
-          const current=role==="desktop-ai"?connectorSocket:webBridgeSocket;
-          if(current&&current!==socket&&current.readyState===WebSocket.OPEN)current.close(1000,"Se conectó una versión más reciente de QBIT Extension");
-          socket.qbitRole=role;
-          if(role==="desktop-ai")connectorSocket=socket;else webBridgeSocket=socket;
-          socket.send(JSON.stringify({type:"hello_ack",role}));
-          const bundled=role==="desktop-ai"?bundledExtensionVersion():bundledWebExtensionVersion();
+          if(msg.role!=="qbit-extension"&&msg.role!=="desktop-ai"){socket.close(1008,"Se requiere QBIT Extension unificada");return;}
+          if(connectorSocket&&connectorSocket!==socket&&connectorSocket.readyState===WebSocket.OPEN)connectorSocket.close(1000,"Se conectó QBIT Extension");
+          socket.qbitRole="qbit-extension";
+          connectorSocket=socket;
+          socket.send(JSON.stringify({type:"hello_ack",role:"qbit-extension"}));
+          const bundled=bundledExtensionVersion();
           if(bundled&&msg.version&&isNewerVersion(bundled,String(msg.version)))socket.send(JSON.stringify({type:"reload_extension",version:bundled}));
           notifyConnectorState();
           return;
         }
-        if(msg.type==="ai_result"&&socket.qbitRole==="desktop-ai"&&typeof msg.id==="string"){
+        if(msg.type==="ai_result"&&socket.qbitRole==="qbit-extension"&&typeof msg.id==="string"){
           const pending=connectorPending.get(msg.id);
           if(!pending)return;
           clearTimeout(pending.timer);
@@ -105,7 +98,7 @@ function startConnectorServer(){
           msg.ok&&typeof msg.answer==="string"?pending.resolve({answer:msg.answer,provider:String(msg.provider||"IA del navegador")}):pending.reject(new Error(String(msg.error||"La IA no pudo responder.")));
           return;
         }
-        if(msg.type==="web_artifact_request"&&socket.qbitRole==="web-bridge"&&typeof msg.id==="string"&&msg.call&&typeof msg.call==="object"){
+        if(msg.type==="web_artifact_request"&&socket.qbitRole==="qbit-extension"&&typeof msg.id==="string"&&msg.call&&typeof msg.call==="object"){
           if(!mainWindow||mainWindow.isDestroyed()||mainWindow.webContents.isLoading()){
             socket.send(JSON.stringify({type:"web_artifact_result",id:msg.id,ok:false,error:"QBIT Desktop todavía no está listo."}));
             return;
@@ -126,9 +119,8 @@ function startConnectorServer(){
       socket.on("close",()=>{
         if(connectorSocket===socket){
           connectorSocket=null;
-          for(const [id,p] of connectorPending){clearTimeout(p.timer);p.reject(new Error("La extensión de IA se desconectó."));connectorPending.delete(id);}
+          for(const [id,p] of connectorPending){clearTimeout(p.timer);p.reject(new Error("QBIT Extension se desconectó."));connectorPending.delete(id);}
         }
-        if(webBridgeSocket===socket)webBridgeSocket=null;
         for(const [id,p] of webArtifactPending){
           if(p.socket===socket){clearTimeout(p.timer);webArtifactPending.delete(id);}
         }
@@ -141,11 +133,8 @@ function startConnectorServer(){
 function stopConnectorServer(){
   for(const [id,p] of connectorPending){clearTimeout(p.timer);p.reject(new Error("El conector se desconectó."));connectorPending.delete(id);}
   for(const [id,p] of webArtifactPending){clearTimeout(p.timer);webArtifactPending.delete(id);}
-  for(const socket of [connectorSocket,webBridgeSocket]){
-    if(socket){try{socket.close(1000,"Desconectado desde QBIT");}catch{}}
-  }
+  if(connectorSocket){try{connectorSocket.close(1000,"Desconectado desde QBIT");}catch{}}
   connectorSocket=null;
-  webBridgeSocket=null;
   if(connectorServer){try{connectorServer.close();}catch{}connectorServer=null;}
   notifyConnectorState();
   return {ok:true};
@@ -1676,7 +1665,7 @@ ipcMain.handle("qbit:web-artifact-result",(e,id,result)=>{
 ipcMain.handle("qbit:show-window",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");mainWindow.show();mainWindow.focus();return {ok:true};});
 ipcMain.handle("qbit:connector-start",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return startConnectorServer();});
 ipcMain.handle("qbit:connector-stop",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return stopConnectorServer();});
-ipcMain.handle("qbit:connector-status",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return {running:!!connectorServer,connected:connectorConnected(),webBridgeConnected:webBridgeConnected(),extensionVersion:bundledExtensionVersion(),webExtensionVersion:bundledWebExtensionVersion()};});
+ipcMain.handle("qbit:connector-status",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return {running:!!connectorServer,connected:connectorConnected(),extensionVersion:bundledExtensionVersion()};});
 ipcMain.handle("qbit:connector-open-folder",async e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");const extensionRoot=app.isPackaged?process.resourcesPath:getAppRoot();const err=await shell.openPath(extensionRoot);if(err)throw new Error(err);return {ok:true,path:extensionRoot};});
 ipcMain.handle("qbit:connector-open-chrome",async e=>{
   if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");
@@ -1690,10 +1679,7 @@ ipcMain.handle("qbit:connector-open-chrome",async e=>{
   const browser=candidates.find(item=>fs.existsSync(item.file));
   if(!browser)throw new Error("No encontré Chrome, Edge ni Brave instalado.");
   const extensionRoot=app.isPackaged?process.resourcesPath:getAppRoot();
-  const extensionPaths=[
-    path.join(extensionRoot,"browser-extension"),
-    path.join(extensionRoot,"extension")
-  ];
+  const extensionPaths=[path.join(extensionRoot,"browser-extension")];
   for(const extensionPath of extensionPaths){
     if(!fs.existsSync(path.join(extensionPath,"manifest.json")))throw new Error("No encontré una extensión de QBIT: "+extensionPath);
   }
@@ -1715,7 +1701,7 @@ ipcMain.handle("qbit:connector-open-chrome",async e=>{
   const child=spawn(browser.file,args,{detached:true,stdio:"ignore",windowsHide:false});
   child.once("error",err=>console.error("[QBIT] No se pudo iniciar el navegador optimizado:",err));
   child.unref();
-  return {ok:true,browser:browser.name,profilePath,message:browser.name+" se inició con perfil independiente, flags de segundo plano y QBIT Extension cargada."};
+  return {ok:true,browser:browser.name,profilePath,message:browser.name+" se inició con perfil independiente, flags de segundo plano y la única QBIT Extension cargada."};
 });
 ipcMain.handle("qbit:connector-ask",async(e,msg)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return askBrowserAI(msg);});
 
