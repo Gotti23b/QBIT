@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>QBIT DOM Inspector</title>
+  <style>
+    :root { color-scheme: dark; font-family: Segoe UI, Arial, sans-serif; }
+    body { width: 310px; margin: 0; padding: 16px; background: #101719; color: #e8f5f4; }
+    h1 { margin: 0 0 5px; color: #43d9d0; font-size: 17px; }
+    p { margin: 0 0 14px; color: #a9bfbd; font-size: 12px; line-height: 1.45; }
+    button { width: 100%; border: 1px solid #287f7b; border-radius: 8px; padding: 11px; margin: 5px 0; background: #123b3a; color: white; cursor: pointer; font-size: 13px; font-weight: 600; }
+    button:hover { background: #18504d; }
+    button.primary { background: #087f79; border-color: #18b9af; }
+    #status { min-height: 30px; margin-top: 10px; color: #8edbd5; font-size: 11px; white-space: pre-wrap; }
+    .foot { margin-top: 10px; color: #68817f; font-size: 10px; }
+  </style>
+</head>
+<body>
+  <h1>QBIT DOM Inspector</h1>
+  <p>Analizá la estructura de ChatGPT, detectá editores y botones, e inspeccioná elementos individuales.</p>
+  <button class="primary" id="export">Exportar DOM completo (.json)</button>
+  <button id="inspect">Seleccionar un elemento</button>
+  <button id="stop">Salir del modo inspección</button>
+  <div id="status">Listo. Abrí una pestaña de ChatGPT.</div>
+  <div class="foot">El informe se genera localmente en tu navegador.</div>
+  <script src="popup.js"></script>
+</body>
+</html>
