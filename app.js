@@ -1083,13 +1083,13 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
   window.addEventListener("resize",()=>{if(!window.matchMedia("(max-width: 620px)").matches)setMobileSidebarOpen(false);});
   document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>activateTab(b.dataset.tab));
 
-  let connectorState={running:false,connected:false,webBridgeConnected:false};
+  let connectorState={running:false,connected:false};
   function connectorNotice(message,error=false){const el=$("connectorStatus");if(el){el.textContent=message;el.className=error?"notice error":"notice";}}
   function renderConnectorState(state){
     connectorState={...connectorState,...(state||{})};
     const s=connectorState;
-    const status=s.connected?"Extensión QBIT Desktop AI conectada":s.webBridgeConnected?"Extensión QBIT Web Bridge conectada":s.running?"Servidor activo · esperando las extensiones": "Servidor desconectado";
-    const detail=s.connected&&s.webBridgeConnected?"Las dos extensiones están conectadas.":s.connected?"La extensión de IA está lista para recibir consultas.":s.webBridgeConnected?"La extensión web está lista para enviar acciones a QBIT.":"Conectá las extensiones para usar una pestaña de Chrome, Edge o Brave.";
+    const status=s.connected?"QBIT Extension conectada":s.running?"Conector local activo · esperando QBIT Extension":"Conector local desconectado";
+    const detail=s.connected?"La misma extensión conecta QBIT Web, QBIT Desktop y los proveedores de IA.":"Conectá QBIT Extension para usar una pestaña de Chrome, Edge o Brave.";
     connectorNotice(status+" · "+detail);
     const start=$("connectorStart"),stop=$("connectorStop");
     if(start)start.disabled=!!s.running;
@@ -1104,8 +1104,8 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
   }
   $("connectorStart")?.addEventListener("click",async()=>{try{const result=await window.qbitPC.startConnector();await refreshConnectorStatus();connectorNotice(result?.message||"Servidor local iniciado. Esperando las extensiones.");}catch(e){connectorNotice(e?.message||"No pude iniciar el conector.",true);}});
   $("connectorStop")?.addEventListener("click",async()=>{try{await window.qbitPC.stopConnector();await refreshConnectorStatus();}catch(e){connectorNotice(e?.message||"No pude detener el conector.",true);}});
-  $("connectorFolder")?.addEventListener("click",async()=>{try{await window.qbitPC.openExtensionFolder();connectorNotice("Carpeta de extensiones abierta. Cargá browser-extension y extension como extensiones sin empaquetar.");}catch(e){connectorNotice(e?.message||"No pude abrir la carpeta de extensiones.",true);}});
-  $("connectorChrome")?.addEventListener("click",async()=>{try{const result=await window.qbitPC.openChromeExtensions();await refreshConnectorStatus();connectorNotice(result?.message||"Navegador iniciado con las extensiones de QBIT.");}catch(e){connectorNotice(e?.message||"No pude iniciar el navegador con las extensiones.",true);}});
+  $("connectorFolder")?.addEventListener("click",async()=>{try{await window.qbitPC.openExtensionFolder();connectorNotice("Carpeta abierta. Cargá browser-extension como única extensión sin empaquetar.");}catch(e){connectorNotice(e?.message||"No pude abrir la carpeta de extensiones.",true);}});
+  $("connectorChrome")?.addEventListener("click",async()=>{try{const result=await window.qbitPC.openChromeExtensions();await refreshConnectorStatus();connectorNotice(result?.message||"Navegador iniciado con QBIT Extension.");}catch(e){connectorNotice(e?.message||"No pude iniciar el navegador con las extensiones.",true);}});
   function browserPageNotice(message,error=false){const el=$("browserPageStatus");if(el){el.textContent=message;el.className=error?"notice error":"notice";}}
   async function openBrowserAt(url){if(!window.qbitPC?.isDesktop){browserPageNotice("QBIT Browser está disponible en QBIT Desktop para Windows.",true);return;}try{await window.qbitPC.openQbitBrowser(url);browserPageNotice("QBIT Browser está abierto. Podés seguir navegando desde su barra de direcciones.");}catch(e){browserPageNotice(e?.message||"No se pudo abrir QBIT Browser.",true);}}
   $("browserOpenHome")?.addEventListener("click",()=>void openBrowserAt("https://chatgpt.com/"));
