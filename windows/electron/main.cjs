@@ -66,7 +66,7 @@ function bundledExtensionVersion(){
 function startConnectorServer(){
   if(connectorServer)return Promise.resolve({ok:true,message:"El conector ya está iniciado."});
   return new Promise((resolve,reject)=>{
-    const server=new WebSocket.Server({host:"127.0.0.1",port:17614,path:"/qbit-console",maxPayload:65536});
+    const server=new WebSocket.Server({host:"127.0.0.1",port:17614,path:"/qbit-extension",maxPayload:65536});
     connectorServer=server;
     server.once("listening",()=>{notifyConnectorState();resolve({ok:true,message:"Conector local iniciado. Esperando QBIT Extension."});});
     server.once("error",err=>{
