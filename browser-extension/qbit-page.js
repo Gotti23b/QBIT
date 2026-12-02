@@ -105,7 +105,7 @@
   }
 
   chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
-    if(message?.type==="QBIT_CONSOLE_STATUS_CHANGED"){updateConsoleButton(message.connected);desktopConnected=!!message.connected;publishDesktopStatus();}
+    if(message?.type==="QBIT_DESKTOP_STATUS_CHANGED"){updateConsoleButton(message.connected);desktopConnected=!!message.connected;publishDesktopStatus();}
   });
 
 
