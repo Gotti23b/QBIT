@@ -691,3 +691,19 @@ body.qbit-desktop .agent-tools{display:block!important;position:relative}
 .ws-docx-canvas{max-width:850px;min-height:700px;margin:18px auto;padding:48px 58px;background:#fff;color:#20252a;outline:none;box-shadow:0 5px 25px #0004;line-height:1.65;font-family:Arial,sans-serif}
 .ws-docx-canvas:focus{box-shadow:0 0 0 1px #36c6d9,0 5px 25px #0004}.ws-docx-canvas h1,.ws-docx-canvas h2,.ws-docx-canvas h3{color:#20252a}.ws-docx-canvas p{min-height:1em}
 .ws-doc-toolbar input[type=color]{width:30px;height:29px;padding:2px;border:1px solid #314957;border-radius:6px;background:#142630}
+
+
+/* Descargas en la pantalla de inicio de sesión */
+.login-downloads{margin-top:22px;padding-top:17px;border-top:1px solid #243642}
+.login-downloads-heading{display:flex;align-items:center;gap:10px;margin-bottom:12px;color:#718b98;font-size:9px;font-weight:800;letter-spacing:.14em;white-space:nowrap}
+.login-downloads-line{height:1px;flex:1;background:#263946}
+.login-downloads-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.login-download-card{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 10px;border:1px solid #294451;border-radius:10px;background:linear-gradient(145deg,#122630,#0c1821);color:#dff8fc;text-decoration:none;transition:border-color .16s,background .16s,transform .16s}
+.login-download-card:hover{border-color:#45c9dc;background:#15313c;transform:translateY(-1px)}
+.login-download-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border:1px solid #285666;border-radius:9px;background:#102e39;color:#71e1ee;font-size:19px}
+.login-download-copy{display:grid;gap:3px;min-width:0;flex:1}
+.login-download-copy strong{font-size:11px;font-weight:800}
+.login-download-copy small{color:#8da5b1;font-size:9px;white-space:nowrap}
+.login-download-arrow{color:#70dce9;font-size:17px}
+.login-download-note{margin:10px 0 0;color:#718795;font-size:9px;text-align:center}
+@media(max-width:390px){.login-downloads-grid{grid-template-columns:1fr}.login-download-card{padding:10px 12px}}
