@@ -200,7 +200,7 @@ function createSpotifyIntegration({ app, shell, safeStorage }) {
     if (!q) throw new Error("Escribí qué querés buscar en Spotify.");
     const allowed = ["track", "artist", "album", "playlist"];
     if (!allowed.includes(type)) throw new Error("Tipo de búsqueda no válido.");
-    const n = Math.max(1, Math.min(20, Number(limit) || 10));
+    const n = Math.max(1, Math.min(10, Number(limit) || 10));
     const data = await api("GET", "/search?" + new URLSearchParams({ q, type, limit: String(n) }));
     return data[type + "s"]?.items || [];
   }
@@ -225,7 +225,7 @@ function createSpotifyIntegration({ app, shell, safeStorage }) {
     const id = String(playlistId || "").trim();
     const tracks = Array.isArray(uris) ? uris.filter(x => typeof x === "string" && /^spotify:track:[A-Za-z0-9]+$/.test(x)).slice(0, 100) : [];
     if (!id || !tracks.length) throw new Error("Indicá una playlist y al menos una canción válida.");
-    return api("POST", "/playlists/" + encodeURIComponent(id) + "/tracks", { uris: tracks });
+    return api("POST", "/playlists/" + encodeURIComponent(id) + "/items", { uris: tracks });
   }
 
   async function currentPlayback() {
