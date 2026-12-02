@@ -1126,7 +1126,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       spotifyPlaylistsCache.forEach(list=>{
         const option=document.createElement("option");option.value=list.id;option.textContent=list.name;target.append(option);
         const row=document.createElement("div");row.className="row";row.style.cssText="justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)";
-        const label=document.createElement("span");label.textContent=(list.name||"Playlist")+" · "+(list.tracks?.total??0)+" canciones";
+        const label=document.createElement("span");label.textContent=(list.name||"Playlist")+" · "+(list.items?.total??list.tracks?.total??0)+" canciones";
         const open=document.createElement("button");open.type="button";open.className="small";open.textContent="Abrir";open.addEventListener("click",()=>{if(list.external_urls?.spotify)void window.qbitPC.openUrl(list.external_urls.spotify);});
         row.append(label,open);host.append(row);
       });
@@ -1176,7 +1176,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     event.preventDefault();const query=$("spotifySearchQuery").value.trim();if(!query)return;
     $("spotifySearchResults").textContent="Buscando…";
     try{
-      spotifySearchTracks=await window.qbitPC.spotifySearch(query,"track",15);
+      spotifySearchTracks=await window.qbitPC.spotifySearch(query,"track",10);
       const host=$("spotifySearchResults");host.replaceChildren();
       if(!spotifySearchTracks.length){host.textContent="No encontré canciones con esa búsqueda.";return;}
       spotifySearchTracks.forEach((track,index)=>{
