@@ -64,11 +64,13 @@
       delete() { query.action = "delete"; return this; },
       maybeSingle() { return Promise.resolve({ data: null, error: null }); },
       single() {
-        const payload = Array.isArray(query.payload) ? query.payload[0] : query.payload;
-        return Promise.resolve({ data: query.action === "insert" || query.action === "upsert" ? { id: "offline-row-" + Date.now(), ...(payload || {}) } : null, error: null });
+        return Promise.resolve({ data: null, error: { message: "Guardar cambios en la nube requiere Internet." } });
       },
       then(resolve, reject) {
-        return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+        const result = query.action === "select"
+          ? { data: [], error: null }
+          : { data: null, error: { message: "Guardar cambios en la nube requiere Internet." } };
+        return Promise.resolve(result).then(resolve, reject);
       }
     };
     return chain;
@@ -108,8 +110,10 @@
           return real ? real.auth.signUp(credentials) : { data: { user: null, session: null }, error: { message: "No hay conexión con Supabase. Crear una cuenta requiere Internet." } };
         },
         async signOut() {
+          const local = savedSession();
           const real = getRealClient();
-          if (real) return real.auth.signOut();
+          if (real && !local) return real.auth.signOut();
+          if (real && local) { try { await real.auth.signOut(); } catch {} }
           try { localStorage.removeItem(STORAGE_KEY); } catch {}
           emit("SIGNED_OUT", null);
           return { error: null };
