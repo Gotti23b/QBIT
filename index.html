@@ -99,8 +99,8 @@
 <script>
 (function () {
   const links = [
-    { id: 'loginDownloadWindows', tag: /^v\\d+\\.\\d+\\.\\d+$/, asset: /\\.exe$/i },
-    { id: 'loginDownloadAndroid', tag: /^android-v\\d+\\.\\d+\\.\\d+$/, asset: /\\.apk$/i }
+    { id: 'loginDownloadWindows', tag: /^v\d+\.\d+\.\d+$/, asset: /\.exe$/i },
+    { id: 'loginDownloadAndroid', tag: /^android-v\d+\.\d+\.\d+$/, asset: /\.apk$/i }
   ];
   fetch('https://api.github.com/repos/Gotti23b/QBIT/releases?per_page=100')
     .then(response => { if (!response.ok) throw new Error('No se pudieron consultar las versiones'); return response.json(); })
