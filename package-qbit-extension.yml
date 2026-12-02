@@ -1,4 +1,4 @@
-name: Package QBIT Extension installer
+name: Package the single QBIT browser extension
 
 on:
   workflow_dispatch:
@@ -23,9 +23,9 @@ jobs:
           $staging = Join-Path $env:RUNNER_TEMP "QBIT-Extension"
           $output = Join-Path $env:GITHUB_WORKSPACE "dist"
           New-Item -ItemType Directory -Force -Path $staging, $output | Out-Null
-          Copy-Item -Path extension -Destination $staging -Recurse
-          Copy-Item -Path install-qbit-extension.bat, install-qbit-extension.ps1, start-qbit-console.bat, qbit-console.ps1, README.md -Destination $staging
-          $version = (Get-Content extension/manifest.json -Raw | ConvertFrom-Json).version
+          Copy-Item -Path browser-extension -Destination $staging -Recurse
+          Copy-Item -Path install-qbit-extension.bat, install-qbit-extension.ps1, README.md -Destination $staging
+          $version = (Get-Content browser-extension/manifest.json -Raw | ConvertFrom-Json).version
           Compress-Archive -Path (Join-Path $staging "*") -DestinationPath (Join-Path $output "QBIT-Extension-Installer.zip") -Force
           "QBIT_EXTENSION_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
