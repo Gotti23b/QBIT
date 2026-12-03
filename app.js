@@ -733,18 +733,24 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       const previous=user;
       const changed=previous?.id!==u?.id;
       if(changed&&previous&&(cloudDeviceId||cloudTimer||cloudCommandChannel))await stopCloudPresence(previous);
-      user=u;
       let verified=!!u?.is_anonymous;
       let verificationError=null;
       if(u&&!u.is_anonymous){
         try{
-          const status=await callQbitMail("status");
+          let status=await callQbitMail("status");
+          if(status.refresh_required){
+            const refreshed=await db.auth.refreshSession();
+            if(refreshed.error||!refreshed.data?.session?.user)throw new Error("No se pudo actualizar la sesión de verificación.");
+            u=refreshed.data.session.user;
+            status=await callQbitMail("status");
+          }
           verified=!!status.verified;
         }catch(error){
           verified=false;
           verificationError=error;
         }
       }
+      user=u;
       emailVerified=verified;
       const appAllowed=!!u&&(!!u.is_anonymous||verified);
       syncPresetToggle();
