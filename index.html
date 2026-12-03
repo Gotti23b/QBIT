@@ -78,6 +78,21 @@
   <button id="authModeToggle" class="auth-mode-toggle" type="button">Crear una cuenta</button>
   <div class="login-divider"><span>O TAMBIÉN</span></div>
   <button id="continueGuestBtn" class="auth-guest-button" type="button">Continuar como invitado</button>
+  <section id="emailVerificationPanel" class="email-verification-panel hidden" aria-live="polite">
+    <span class="verification-eyebrow">SEGURIDAD DE CUENTA</span>
+    <h3>Verificá tu correo</h3>
+    <p id="verificationEmailLabel" class="verification-email-label">Confirmá la dirección de correo asociada a tu cuenta.</p>
+    <form id="verificationForm" class="verification-form">
+      <label for="verificationCode">Código de 6 números</label>
+      <input id="verificationCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
+      <button id="verificationSubmit" class="primary" type="submit">Verificar correo</button>
+    </form>
+    <div class="verification-actions">
+      <button id="verificationResend" class="auth-mode-toggle" type="button">Reenviar código</button>
+      <button id="verificationLogout" class="auth-mode-toggle" type="button">Cerrar sesión</button>
+    </div>
+    <p id="verificationMessage" class="auth-message" role="status" aria-live="polite"></p>
+  </section>
   <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
   <div class="login-downloads" aria-label="Descargar QBIT">
     <div class="login-downloads-heading"><span class="login-downloads-line"></span><span>O DESCARGÁ QBIT</span><span class="login-downloads-line"></span></div>
