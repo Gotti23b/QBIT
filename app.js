@@ -2146,6 +2146,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       INVALID_CODE_FORMAT:"Ingresá el código de seis números.",
       BACKEND_NOT_CONFIGURED:"El servicio de verificación todavía no está configurado.",
       VERIFICATION_STORAGE_ERROR:"No se pudo consultar el estado de verificación. Intentá de nuevo.",
+      VERIFICATION_METADATA_UPDATE_FAILED:"No se pudo actualizar la seguridad de la cuenta. Pedí un código nuevo e intentá otra vez.",
       AUTHENTICATED_ACCOUNT_REQUIRED:"Iniciá sesión con una cuenta QBIT para verificar el correo."
     };
     return messages[code]||"No se pudo completar la verificación. "+String(code||"Intentá de nuevo.");
@@ -2235,6 +2236,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
         if(!authData?.session||!authData?.user)throw new Error("La cuenta se creó, pero no se pudo iniciar la sesión. Probá iniciar sesión con el mismo correo y contraseña.");
         pendingGuestUser=null;
         await session(authData.user);
+        authMessage("");
         if(!authData.user.is_anonymous&&!emailVerified){
           try{
             await requestQbitVerificationCode();
