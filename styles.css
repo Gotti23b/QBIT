@@ -720,3 +720,5 @@ body.qbit-desktop .agent-tools{display:block!important;position:relative}
 .verification-actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .verification-actions button{font-size:11px}
 #verificationMessage.error{color:#ff9ea9}
+
+.sidebar-nav .support-link{display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;text-decoration:none;border:1px solid transparent;border-radius:7px;color:#aeb9c4;font-size:12px}.sidebar-nav .support-link:hover{background:#151d25;border-color:#202e39}.sidebar-nav .support-link .nav-icon{display:grid;place-items:center;width:18px;color:#8495a2;font-size:16px}
