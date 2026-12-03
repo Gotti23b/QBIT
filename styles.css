@@ -707,3 +707,16 @@ body.qbit-desktop .agent-tools{display:block!important;position:relative}
 .login-download-arrow{color:#70dce9;font-size:17px}
 .login-download-note{margin:10px 0 0;color:#718795;font-size:9px;text-align:center}
 @media(max-width:390px){.login-downloads-grid{grid-template-columns:1fr}.login-download-card{padding:10px 12px}}
+
+.email-verification-panel{display:grid;gap:12px;margin-top:18px;padding:18px;border:1px solid #24515b;border-radius:14px;background:linear-gradient(145deg,#0c2029,#0a1720)}
+.verification-eyebrow{color:#62dfe3;font-size:10px;font-weight:800;letter-spacing:2px}
+.email-verification-panel h3{margin:0;color:#eafafa;font-size:19px}
+.verification-email-label{margin:0;color:var(--muted);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.verification-form{display:grid;gap:9px}
+.verification-form label{color:#c9d8e1;font-size:11px;font-weight:700}
+.verification-form input{width:100%;min-height:50px;padding:11px 13px;border:1px solid #304654;border-radius:11px;background:#09141e;color:var(--text);font:inherit;font-size:22px;font-weight:800;letter-spacing:8px;text-align:center;outline:none}
+.verification-form input:focus{border-color:#55c7da;box-shadow:0 0 0 3px #35b8ce22}
+.verification-form button{min-height:44px}
+.verification-actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.verification-actions button{font-size:11px}
+#verificationMessage.error{color:#ff9ea9}
