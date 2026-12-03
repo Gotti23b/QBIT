@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6.58-22d3ee?style=flat-square" alt="Version 1.6.58">
+  <img src="https://img.shields.io/badge/version-1.6.60-22d3ee?style=flat-square" alt="Version 1.6.60">
   <img src="https://img.shields.io/badge/platform-Web%20%7C%20Windows%20%7C%20Android-0b7285?style=flat-square" alt="Platforms: Web, Windows and Android">
   <a href="https://github.com/Gotti23b/QBIT/actions/workflows/build-windows.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/Gotti23b/QBIT/build-windows.yml?branch=main&style=flat-square&label=Windows%20build" alt="Windows build status">
