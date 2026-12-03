@@ -115,8 +115,10 @@ Deno.serve(async(req:Request)=>{
   const action=clean(body.action,40);
   try {
     if(action==="cron_sync") {
-      const expected=Deno.env.get("QBIT_SUPPORT_SYNC_SECRET");
-      if(!expected||req.headers.get("x-qbit-support-sync-secret")!==expected)return reply({error:"UNAUTHORIZED"},401);
+      if(!pub||req.headers.get("apikey")!==pub)return reply({error:"UNAUTHORIZED"},401);
+      const mailbox=Deno.env.get("QBIT_SUPPORT_IMAP_USER")||"";
+      const {data:syncState}=await admin.from("support_mailbox_state").select("last_synced_at").eq("mailbox",mailbox).maybeSingle();
+      if(syncState?.last_synced_at&&Date.now()-Date.parse(syncState.last_synced_at)<45000)return reply({processed:0,skipped:true});
       return reply(await syncInbox());
     }
     const user=await getUser(req);
