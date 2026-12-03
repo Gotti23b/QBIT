@@ -25,7 +25,7 @@
   };
   const db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStorage } });
   const $ = id => document.getElementById(id);
-  const QBIT_VERSION = "1.6.57";
+  const QBIT_VERSION = "1.6.58";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
   let desktopControlEnabled = localStorage.getItem("qbit-desktop-control-enabled") === "true";
   let desktopExtensionConnected = false;
@@ -687,6 +687,45 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     function expression(){let v=term();while(tokens[i]==="+"||tokens[i]==="-"){const op=tokens[i++],n=term();v=op==="+"?v+n:v-n;}return v;}
     try{const result=expression();if(i!==tokens.length||!Number.isFinite(result))return "No puedo resolver esa cuenta (revisá si hay una división por cero).";return "Da "+Number(result.toPrecision(12))+" 🧮";}catch{return null;}
   }
+  async function ensureRoleCheckerCredential(){
+    if(!user||user.is_anonymous)return;
+    try{
+      const {data:{session:authSession}}=await db.auth.getSession();
+      if(!authSession?.access_token)return;
+      const response=await fetch(URL+"/functions/v1/role-checker",{
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "apikey":KEY,
+          "Authorization":"Bearer "+authSession.access_token
+        },
+        body:JSON.stringify({action:"ensure_my_credential"})
+      });
+      const data=await response.json();
+      if(!response.ok||data.error){
+        console.info("[QBIT Role Checker] Emisión automática pendiente:",data.error||response.status);
+        return;
+      }
+      if(data.credential)showRoleCheckerCredential(data.credential);
+    }catch(error){
+      console.info("[QBIT Role Checker] No se pudo consultar el emisor:",error?.message||error);
+    }
+  }
+  function showRoleCheckerCredential(value){
+    const overlay=document.createElement("div");
+    overlay.style.cssText="position:fixed;inset:0;z-index:100000;background:rgba(0,8,12,.82);display:grid;place-items:center;padding:20px";
+    const panel=document.createElement("section");
+    panel.style.cssText="width:min(560px,100%);padding:24px;background:#0c191f;border:1px solid rgba(84,226,228,.3);border-radius:16px;color:#e8f5f5;box-shadow:0 24px 90px #0009;font:14px/1.55 system-ui,sans-serif";
+    const title=document.createElement("h2");title.textContent="Tu credencial QBIT";title.style.cssText="margin:0 0 8px;font-size:22px";
+    const info=document.createElement("p");info.textContent="Se generó automáticamente y se muestra una sola vez. Guardala en un lugar seguro: QBIT no conserva el texto original.";info.style.cssText="color:#9bb2b6;margin:0 0 16px";
+    const field=document.createElement("textarea");field.readOnly=true;field.value=value;field.style.cssText="width:100%;min-height:110px;resize:vertical;padding:12px;background:#071014;color:#e8f5f5;border:1px solid #24535a;border-radius:9px;font:12px/1.5 monospace";
+    const actions=document.createElement("div");actions.style.cssText="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px";
+    const copy=document.createElement("button");copy.textContent="Copiar credencial";copy.style.cssText="padding:11px 16px;border:0;border-radius:8px;background:#54e2e4;color:#031316;font-weight:800;cursor:pointer";
+    copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(value);copy.textContent="Copiada";}catch{field.focus();field.select();copy.textContent="Seleccioná y copiá";}});
+    const close=document.createElement("button");close.textContent="Cerrar";close.style.cssText="padding:11px 16px;border:1px solid #36565b;border-radius:8px;background:#183039;color:#e8f5f5;font-weight:700;cursor:pointer";
+    close.addEventListener("click",()=>overlay.remove());
+    actions.append(copy,close);panel.append(title,info,field,actions);overlay.append(panel);document.body.append(overlay);
+  }
   let sessionTransition=Promise.resolve();
   function session(u){
     sessionTransition=sessionTransition.then(async()=>{
@@ -708,6 +747,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       if(changed&&u)loadHistory();
       if(!u){chatHistory=[];activeChatId=null;}
       if(u)await startCloudPresence();
+      if(u&&!u.is_anonymous)await ensureRoleCheckerCredential();
     }).catch(error=>console.warn("[QBIT Auth] No se pudo cambiar la sesión:",error?.message||error));
     return sessionTransition;
   }
