@@ -2248,7 +2248,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
         const {data,error}=await db.auth.signInWithPassword({email,password});
         if(error)throw error;
         if(!data.user)throw new Error("No se recibió una cuenta válida.");
-        pendingGuestUser=null;await session(data.user);
+        pendingGuestUser=null;await session(data.user);authMessage("");
         if(emailVerified)await refresh();
         else verificationMessage("Tu correo todavía no está verificado. Solicitá un código para continuar.");
       }
