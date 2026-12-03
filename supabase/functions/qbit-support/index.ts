@@ -47,16 +47,20 @@ async function syncInbox() {
   if(!host||!user||!pass)throw new Error("SUPPORT_IMAP_SECRET_MISSING");
   const {data:state}=await admin!.from("support_mailbox_state").select("uid_validity,last_uid").eq("mailbox",user).maybeSingle();
   const client=new ImapFlow({host,port,secure:port===993,auth:{user,pass},logger:false,socketTimeout:25000});
-  let processed=0;
+  let processed=0, stage="connect";
   try {
     await client.connect();
+    stage="open-inbox";
     const lock=await client.getMailboxLock("INBOX");
     try {
+      stage="read-mailbox-state";
       const validity=Number(client.mailbox?.uidValidity||0);
       let lastUid=Number(state?.last_uid||0);
       if(state?.uid_validity&&validity&&Number(state.uid_validity)!==validity)lastUid=0;
+      stage="search-uids";
       const uids=await client.search({uid:String(lastUid+1)+":*"},{uid:true});
       if(uids?.length) {
+        stage="fetch-messages";
         const messages=await client.fetchAll(uids,{uid:true,source:true},{uid:true});
         for(const item of messages) {
           const uid=Number(item.uid||0);
@@ -100,6 +104,7 @@ async function syncInbox() {
       if(error)throw new Error("MAILBOX_STATE_SAVE_FAILED");
     } finally {lock.release();}
   } catch(e) {
+    console.error("[QBIT Support] IMAP sync stage failed:",stage,e instanceof Error?e.message:"unknown");
     await admin!.from("support_mailbox_state").upsert({mailbox:user,last_error:e instanceof Error?e.message:"IMAP_SYNC_FAILED",updated_at:new Date().toISOString()},{onConflict:"mailbox"});
     throw e;
   } finally {try{await client.logout();}catch{}}
