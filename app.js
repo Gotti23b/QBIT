@@ -25,8 +25,9 @@
   };
   const db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStorage } });
   const $ = id => document.getElementById(id);
-  const QBIT_VERSION = "1.6.58";
+  const QBIT_VERSION = "1.6.60";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
+  let emailVerified = false;
   let desktopControlEnabled = localStorage.getItem("qbit-desktop-control-enabled") === "true";
   let desktopExtensionConnected = false;
   let pendingFiles = [];
@@ -733,21 +734,35 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       const changed=previous?.id!==u?.id;
       if(changed&&previous&&(cloudDeviceId||cloudTimer||cloudCommandChannel))await stopCloudPresence(previous);
       user=u;
+      let verified=!u||!!u.is_anonymous;
+      let verificationError=null;
+      if(u&&!u.is_anonymous){
+        try{
+          const status=await callQbitMail("status");
+          verified=!!status.verified;
+        }catch(error){
+          verified=false;
+          verificationError=error;
+        }
+      }
+      emailVerified=verified;
+      const appAllowed=!!u&&(!!u.is_anonymous||verified);
       syncPresetToggle();
-      const loggedIn=!!u;
       const loginView=$("loginView");
-      loginView?.classList.toggle("hidden",loggedIn);
-      loginView?.setAttribute("aria-hidden",String(loggedIn));
-      $("appView").classList.toggle("hidden",!loggedIn);
-      $("userBar").classList.toggle("hidden",!loggedIn);
+      loginView?.classList.toggle("hidden",appAllowed);
+      loginView?.setAttribute("aria-hidden",String(appAllowed));
+      $("appView").classList.toggle("hidden",!appAllowed);
+      $("userBar").classList.toggle("hidden",!appAllowed);
       $("userEmail").textContent=u?(u.is_anonymous?"Invitado":(u.email||"Cuenta QBIT")):"";
       const accountName=$("sidebarAccountName"),accountDetail=$("sidebarAccountDetail");
       if(accountName)accountName.textContent=u?(u.is_anonymous?"Invitado":(u.email||"Mi cuenta")):"Sin sesión";
-      if(accountDetail)accountDetail.textContent=u?(u.is_anonymous?"Modo invitado":"Cuenta QBIT"):"Elegí cómo entrar";
-      if(changed&&u)loadHistory();
+      if(accountDetail)accountDetail.textContent=u?(u.is_anonymous?"Modo invitado":(verified?"Cuenta QBIT · verificada":"Verificación pendiente")):"Elegí cómo entrar";
+      setVerificationMode(!!u&&!u.is_anonymous&&!verified,u?.email||"");
+      if(verificationError)verificationMessage("No se pudo comprobar la verificación. Revisá la conexión e intentá de nuevo.",true);
+      if(changed&&u&&appAllowed)loadHistory();
       if(!u){chatHistory=[];activeChatId=null;}
-      if(u)await startCloudPresence();
-      if(u&&!u.is_anonymous)await ensureRoleCheckerCredential();
+      if(appAllowed)await startCloudPresence();
+      if(appAllowed&&!u.is_anonymous)await ensureRoleCheckerCredential();
     }).catch(error=>console.warn("[QBIT Auth] No se pudo cambiar la sesión:",error?.message||error));
     return sessionTransition;
   }
@@ -2099,6 +2114,49 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
   let pendingGuestUser=null;
   let authMode="signin";
   function authMessage(message,isError=false){const el=$("authMessage");if(el){el.textContent=message||"";el.classList.toggle("error",!!isError);}}
+  function verificationMessage(message,isError=false){const el=$("verificationMessage");if(el){el.textContent=message||"";el.classList.toggle("error",!!isError);}}
+  function setVerificationMode(active,email=""){
+    ["authForm","authModeToggle","continueGuestBtn"].forEach(id=>$(id)?.classList.toggle("hidden",active));
+    document.querySelector(".login-divider")?.classList.toggle("hidden",active);
+    $("emailVerificationPanel")?.classList.toggle("hidden",!active);
+    const label=$("verificationEmailLabel");
+    if(label)label.textContent=email?"Enviamos un código a "+email+".":"Verificá la dirección de correo asociada a tu cuenta.";
+    if(active){
+      const description=document.querySelector(".login-description");
+      if(description)description.textContent="Tu cuenta está creada. Confirmá tu correo para entrar a QBIT.";
+    }
+  }
+  function mailErrorMessage(code){
+    const messages={
+      WAIT_BEFORE_RESENDING:"Esperá un minuto antes de pedir otro código.",
+      HOURLY_LIMIT_REACHED:"Llegaste al máximo de envíos por hora. Probá más tarde.",
+      SMTP_SECRET_MISSING:"Falta configurar las credenciales SMTP de QBIT en Supabase.",
+      MAIL_SECRET_MISSING:"Falta configurar la clave privada de verificación de QBIT.",
+      EMAIL_DELIVERY_FAILED:"No se pudo enviar el correo. Revisá la configuración SMTP.",
+      CODE_NOT_AVAILABLE:"No hay un código vigente. Pedí uno nuevo.",
+      CODE_EXPIRED:"El código venció. Pedí uno nuevo.",
+      TOO_MANY_ATTEMPTS:"Se agotaron los intentos. Pedí un código nuevo.",
+      INCORRECT_CODE:"El código no coincide. Revisalo e intentá otra vez.",
+      INVALID_CODE_FORMAT:"Ingresá el código de seis números.",
+      BACKEND_NOT_CONFIGURED:"El servicio de verificación todavía no está configurado.",
+      VERIFICATION_STORAGE_ERROR:"No se pudo consultar el estado de verificación. Intentá de nuevo.",
+      AUTHENTICATED_ACCOUNT_REQUIRED:"Iniciá sesión con una cuenta QBIT para verificar el correo."
+    };
+    return messages[code]||"No se pudo completar la verificación. "+String(code||"Intentá de nuevo.");
+  }
+  async function callQbitMail(action,extra={}){
+    const {data,error}=await db.functions.invoke("qbit-mail-verification",{body:{action,...extra}});
+    if(error){
+      let code=data?.error||error.message;
+      try{const payload=await error.context?.clone?.().json();if(payload?.error)code=payload.error;}catch{}
+      throw new Error(code);
+    }
+    if(data?.error)throw new Error(data.error);
+    return data||{};
+  }
+  async function requestQbitVerificationCode(){
+    return await callQbitMail("send");
+  }
   function setAuthMode(mode){
     authMode=mode==="signup"?"signup":"signin";
     $("authTitle").textContent=authMode==="signup"?"Crear cuenta QBIT":"Iniciar sesión";
@@ -2113,7 +2171,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       if(error)throw error;
       const savedUser=data.session?.user;
       if(savedUser?.is_anonymous){pendingGuestUser=savedUser;session(null);authMessage("Tu sesión de invitado sigue disponible en este dispositivo.");return;}
-      if(savedUser){await session(savedUser);await refresh();return;}
+      if(savedUser){await session(savedUser);if(emailVerified)await refresh();return;}
       session(null);
     }catch(error){session(null);authMessage("No se pudo comprobar la sesión: "+(error?.message||"Error de conexión"),true);}
   }
@@ -2127,7 +2185,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       if(!guest){
         const {data,error}=await db.auth.getSession();
         if(error)throw error;
-        if(data.session?.user&&!data.session.user.is_anonymous){session(data.session.user);await refresh();return;}
+        if(data.session?.user&&!data.session.user.is_anonymous){await session(data.session.user);if(emailVerified)await refresh();return;}
         if(data.session?.user?.is_anonymous)guest=data.session.user;
       }
       if(!guest){
@@ -2145,9 +2203,10 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     event.preventDefault();
     const email=$("authEmail").value.trim(),password=$("authPassword").value;
     const submit=$("authSubmit");if(!email||!password)return;
-    submit.disabled=true;authMessage(authMode==="signup"?"Creando tu cuenta…":"Iniciando sesión…");
+    const creating=authMode==="signup";
+    submit.disabled=true;authMessage(creating?"Creando tu cuenta…":"Iniciando sesión…");
     try{
-      if(authMode==="signup"){
+      if(creating){
         const {data,error}=await db.auth.signUp({email,password,options:{data:{app:"QBIT"}}});
         let authData=data;
         if(error){
@@ -2155,30 +2214,63 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
             const login=await db.auth.signInWithPassword({email,password});
             if(login.error)throw login.error;
             authData=login.data;
-          }else{
-            throw error;
-          }
+          }else throw error;
         }else if(!data?.session){
           if(!data?.user)throw new Error("Supabase no devolvió los datos de la cuenta.");
           const login=await db.auth.signInWithPassword({email,password});
           if(login.error){
             if(login.error.code==="email_not_confirmed"||/email not confirmed/i.test(login.error.message||"")){
-              throw new Error("La cuenta se creó, pero Supabase todavía exige confirmar el correo. Desactivá Confirm email en Authentication → Providers → Email.");
+              throw new Error("Supabase todavía exige su propia confirmación. Desactivá Confirm email en Authentication → Providers → Email para usar la verificación propia de QBIT.");
             }
             throw login.error;
           }
           authData=login.data;
         }
         if(!authData?.session||!authData?.user)throw new Error("La cuenta se creó, pero no se pudo iniciar la sesión. Probá iniciar sesión con el mismo correo y contraseña.");
-        pendingGuestUser=null;await session(authData.user);await refresh();
+        pendingGuestUser=null;
+        await session(authData.user);
+        if(!authData.user.is_anonymous&&!emailVerified){
+          try{
+            await requestQbitVerificationCode();
+            verificationMessage("Te enviamos un código de seis números. Revisá también Spam o Correo no deseado.");
+          }catch(mailError){verificationMessage(mailErrorMessage(mailError.message),true);}
+        }
+        if(emailVerified)await refresh();
       }else{
         const {data,error}=await db.auth.signInWithPassword({email,password});
         if(error)throw error;
         if(!data.user)throw new Error("No se recibió una cuenta válida.");
-        pendingGuestUser=null;await session(data.user);await refresh();
+        pendingGuestUser=null;await session(data.user);
+        if(emailVerified)await refresh();
+        else verificationMessage("Tu correo todavía no está verificado. Solicitá un código para continuar.");
       }
     }catch(error){authMessage(error?.message||"No se pudo completar el acceso.",true);}
     finally{submit.disabled=false;}
+  });
+  $("verificationForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const code=$("verificationCode").value.trim();
+    const button=$("verificationSubmit");
+    if(!/^\d{6}$/.test(code)){verificationMessage("Ingresá el código de seis números.",true);return;}
+    button.disabled=true;verificationMessage("Comprobando el código…");
+    try{
+      await callQbitMail("verify",{code});
+      await session(user);
+      if(emailVerified){verificationMessage("¡Correo verificado! Entrando a QBIT…");await refresh();}
+    }catch(error){verificationMessage(mailErrorMessage(error.message),true);}
+    finally{button.disabled=false;}
+  });
+  $("verificationResend")?.addEventListener("click",async()=>{
+    const button=$("verificationResend");button.disabled=true;verificationMessage("Enviando un nuevo código…");
+    try{
+      const result=await requestQbitVerificationCode();
+      verificationMessage(result.already_verified?"Este correo ya está verificado.": "Código enviado. Revisá tu bandeja de entrada y Spam.");
+    }catch(error){verificationMessage(mailErrorMessage(error.message),true);}
+    finally{button.disabled=false;}
+  });
+  $("verificationLogout")?.addEventListener("click",async()=>{
+    const {error}=await db.auth.signOut();
+    if(error)verificationMessage("No se pudo cerrar la sesión: "+error.message,true);
   });
   $("continueGuestBtn")?.addEventListener("click",()=>void ensureGuestSession());
   $("logoutBtn")?.addEventListener("click",async()=>{
