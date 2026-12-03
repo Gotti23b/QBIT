@@ -10,9 +10,14 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: corsHeaders });
 
+const envJson = (name: string) => {
+  const value = Deno.env.get(name);
+  if (!value) return null;
+  try { return JSON.parse(value); } catch { return null; }
+};
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-const publishableKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const publishableKey = envJson("SUPABASE_PUBLISHABLE_KEYS")?.default ?? Deno.env.get("SUPABASE_ANON_KEY");
+const serviceKey = envJson("SUPABASE_SECRET_KEYS")?.default ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const admin = supabaseUrl && serviceKey
   ? createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
