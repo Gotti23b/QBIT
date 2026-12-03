@@ -85,15 +85,18 @@ async function sendCode(userId: string, email: string) {
   const code = String(100000 + (random[0] % 900000));
   const codeHash = await hashCode(userId, code);
   const expiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+  const { transport, from } = createMailer();
   const { error: saveError } = await admin.from("qbit_email_verifications").upsert({
     user_id: userId, email, code_hash: codeHash, expires_at: expiresAt, attempts: 0,
     last_sent_at: nowIso,
     send_window_started_at: sameWindow ? previous.send_window_started_at : nowIso,
     sends_in_window: sendsInWindow + 1, verified_at: null, updated_at: nowIso,
   }, { onConflict: "user_id" });
-  if (saveError) throw new Error("VERIFICATION_STORAGE_ERROR");
+  if (saveError) {
+    await transport.close();
+    throw new Error("VERIFICATION_STORAGE_ERROR");
+  }
 
-  const { transport, from } = createMailer();
   try {
     await transport.sendMail({
       from,
