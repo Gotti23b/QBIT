@@ -1,6 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@^9";
-import { ImapFlow } from "npm:imapflow@1.0.181";
 import { simpleParser } from "npm:mailparser@3.7.4";
 
 const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-qbit-support-sync-secret","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
@@ -46,68 +45,122 @@ async function syncInbox() {
   const user=Deno.env.get("QBIT_SUPPORT_IMAP_USER"),pass=Deno.env.get("QBIT_SUPPORT_IMAP_PASSWORD");
   if(!host||!user||!pass)throw new Error("SUPPORT_IMAP_SECRET_MISSING");
   const {data:state}=await admin!.from("support_mailbox_state").select("uid_validity,last_uid").eq("mailbox",user).maybeSingle();
-  const client=new ImapFlow({host,port,secure:port===993,auth:{user,pass},logger:false,socketTimeout:25000});
-  let processed=0, stage="connect";
-  try {
-    await client.connect();
-    stage="open-inbox";
-    const lock=await client.getMailboxLock("INBOX");
-    try {
-      stage="read-mailbox-state";
-      const validity=Number(client.mailbox?.uidValidity||0);
-      let lastUid=Number(state?.last_uid||0);
-      if(state?.uid_validity&&validity&&Number(state.uid_validity)!==validity)lastUid=0;
-      stage="search-uids";
-      const uids=await client.search({uid:String(lastUid+1)+":*"},{uid:true});
-      if(uids?.length) {
-        stage="fetch-messages";
-        const messages=await client.fetchAll(uids,{uid:true,source:true},{uid:true});
-        for(const item of messages) {
-          const uid=Number(item.uid||0);
-          try {
-            const parsed=await simpleParser(item.source);
-            const from=parsed.from?.value?.[0];
-            const sender=clean(from?.address,320).toLowerCase();
-            const senderName=clean(from?.name,120)||null;
-            const messageId=clean(parsed.messageId,500)||null;
-            const subject=clean(parsed.subject,240)||"Consulta por correo";
-            if(!sender||sender===user.toLowerCase()){lastUid=Math.max(lastUid,uid);continue;}
-            if(messageId) {
-              const {data:dup}=await admin!.from("support_messages").select("id").eq("external_message_id",messageId).maybeSingle();
-              if(dup){lastUid=Math.max(lastUid,uid);continue;}
-            }
-            const body=clean(parsed.text||"",12000);
-            if(!body){lastUid=Math.max(lastUid,uid);continue;}
-            let ticket:any=null;
-            const match=subject.match(/\[QBIT-(\d+)\]/i);
-            if(match){const {data}=await admin!.from("support_tickets").select("*").eq("ticket_number",Number(match[1])).maybeSingle();ticket=data;}
-            if(!ticket&&parsed.inReplyTo) {
-              const {data:origin}=await admin!.from("support_messages").select("ticket_id").eq("external_message_id",clean(parsed.inReplyTo,500)).maybeSingle();
-              if(origin){const {data}=await admin!.from("support_tickets").select("*").eq("id",origin.ticket_id).maybeSingle();ticket=data;}
-            }
-            if(ticket) {
-              await addMessage(ticket.id,{sender_type:"requester",sender_email:sender,body,channel:"email",external_message_id:messageId,in_reply_to:clean(parsed.inReplyTo,500)||null});
-              if(["resolved","closed"].includes(ticket.status))await admin!.from("support_tickets").update({status:"open"}).eq("id",ticket.id);
-            } else {
-              const {data:created,error}=await admin!.from("support_tickets").insert({requester_email:sender,requester_name:senderName,source:"email",category:"other",subject:subject.replace(/\[QBIT-\d+\]\s*/i,"").slice(0,240)||"Consulta por correo",metadata:{email_message_id:messageId}}).select("*").single();
-              if(error)throw new Error("INBOUND_TICKET_CREATE_FAILED");
-              await addMessage(created.id,{sender_type:"requester",sender_email:sender,body,channel:"email",external_message_id:messageId});
-              try{await mail(sender,"[QBIT-"+created.ticket_number+"] Recibimos tu consulta","Recibimos tu mensaje y creamos el ticket #"+created.ticket_number+". Respondé este correo para agregar información.\n\nQBIT Support");}
-              catch(e){console.error("[QBIT Support] Receipt mail failed",e instanceof Error?e.message:"unknown");}
-            }
-            await client.messageFlagsAdd(uid,["\\Seen"],{uid:true});
-            lastUid=Math.max(lastUid,uid);processed++;
-          } catch(e){console.error("[QBIT Support] UID "+uid+" failed",e instanceof Error?e.message:"unknown");lastUid=Math.max(lastUid,uid);}
+  const conn=await Deno.connectTls({hostname:host,port});
+  const reader=conn.readable.getReader(),writer=conn.writable.getWriter();
+  const encoder=new TextEncoder(),decoder=new TextDecoder();
+  let pending=new Uint8Array(0),tagNumber=0,processed=0,stage="greeting";
+  async function fill(size:number) {
+    while(pending.length<size) {
+      const next=await reader.read();
+      if(next.done||!next.value)throw new Error("IMAP_CONNECTION_CLOSED");
+      const merged=new Uint8Array(pending.length+next.value.length);
+      merged.set(pending);merged.set(next.value,pending.length);pending=merged;
+    }
+  }
+  async function readLine() {
+    while(true) {
+      for(let i=0;i+1<pending.length;i++) {
+        if(pending[i]===13&&pending[i+1]===10) {
+          const line=pending.slice(0,i);pending=pending.slice(i+2);return decoder.decode(line);
         }
       }
-      const {error}=await admin!.from("support_mailbox_state").upsert({mailbox:user,uid_validity:validity||null,last_uid:lastUid,last_synced_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()},{onConflict:"mailbox"});
-      if(error)throw new Error("MAILBOX_STATE_SAVE_FAILED");
-    } finally {lock.release();}
+      const next=await reader.read();
+      if(next.done||!next.value)throw new Error("IMAP_CONNECTION_CLOSED");
+      const merged=new Uint8Array(pending.length+next.value.length);
+      merged.set(pending);merged.set(next.value,pending.length);pending=merged;
+    }
+  }
+  async function readExact(size:number) {
+    await fill(size);const data=pending.slice(0,size);pending=pending.slice(size);return data;
+  }
+  async function command(commandText:string) {
+    tagNumber++;
+    const tag="QBIT"+String(tagNumber).padStart(4,"0");
+    await writer.write(encoder.encode(tag+" "+commandText+"\r\n"));
+    const lines:string[]=[],literals:Uint8Array[]=[];
+    while(true) {
+      const line=await readLine();lines.push(line);
+      const literal=line.match(/\{(\d+)\}$/);
+      if(literal)literals.push(await readExact(Number(literal[1])));
+      if(line.startsWith(tag+" ")) {
+        if(!line.toUpperCase().startsWith(tag+" OK"))throw new Error("IMAP_COMMAND_FAILED:"+line);
+        return {lines,literals};
+      }
+    }
+  }
+  const quote=(value:string)=>'"'+value.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"';
+  let lastUid=Number(state?.last_uid||0),validity:number|null=null;
+  try {
+    stage="read-greeting";
+    const greeting=await readLine();
+    if(!greeting.toUpperCase().startsWith("* OK"))throw new Error("IMAP_BAD_GREETING:"+greeting.slice(0,160));
+    stage="login";
+    await command("LOGIN "+quote(user)+" "+quote(pass));
+    stage="select-inbox";
+    const selected=await command("SELECT INBOX");
+    for(const line of selected.lines) {
+      const match=line.match(/\[UIDVALIDITY\s+(\d+)\]/i);
+      if(match)validity=Number(match[1]);
+    }
+    if(state?.uid_validity&&validity&&Number(state.uid_validity)!==validity)lastUid=0;
+    stage="search-uids";
+    const search=await command("UID SEARCH UID "+String(lastUid+1)+":*");
+    const searchLine=search.lines.find(line=>line.startsWith("* SEARCH"))||"";
+    const uids=searchLine.replace("* SEARCH","").trim().split(/\s+/).filter(Boolean).map(Number).filter(n=>Number.isFinite(n)&&n>lastUid);
+    for(const uid of uids) {
+      stage="fetch-uid-"+uid;
+      const fetched=await command("UID FETCH "+uid+" (UID BODY.PEEK[])");
+      const raw=fetched.literals[0];
+      if(!raw){lastUid=Math.max(lastUid,uid);continue;}
+      stage="parse-uid-"+uid;
+      const parsed=await simpleParser(raw);
+      const from=parsed.from?.value?.[0];
+      const sender=clean(from?.address,320).toLowerCase();
+      const senderName=clean(from?.name,120)||null;
+      const messageId=clean(parsed.messageId,500)||null;
+      const subject=clean(parsed.subject,240)||"Consulta por correo";
+      if(!sender||sender===user.toLowerCase()){lastUid=Math.max(lastUid,uid);continue;}
+      if(messageId) {
+        const {data:dup}=await admin!.from("support_messages").select("id").eq("external_message_id",messageId).maybeSingle();
+        if(dup){lastUid=Math.max(lastUid,uid);continue;}
+      }
+      const body=clean(parsed.text||"",12000);
+      if(!body){lastUid=Math.max(lastUid,uid);continue;}
+      let ticket:any=null;
+      const match=subject.match(/\[QBIT-(\d+)\]/i);
+      if(match){const {data}=await admin!.from("support_tickets").select("*").eq("ticket_number",Number(match[1])).maybeSingle();ticket=data;}
+      if(!ticket&&parsed.inReplyTo) {
+        const {data:origin}=await admin!.from("support_messages").select("ticket_id").eq("external_message_id",clean(parsed.inReplyTo,500)).maybeSingle();
+        if(origin){const {data}=await admin!.from("support_tickets").select("*").eq("id",origin.ticket_id).maybeSingle();ticket=data;}
+      }
+      if(ticket) {
+        await addMessage(ticket.id,{sender_type:"requester",sender_email:sender,body,channel:"email",external_message_id:messageId,in_reply_to:clean(parsed.inReplyTo,500)||null});
+        if(["resolved","closed"].includes(ticket.status))await admin!.from("support_tickets").update({status:"open"}).eq("id",ticket.id);
+      } else {
+        const {data:created,error}=await admin!.from("support_tickets").insert({requester_email:sender,requester_name:senderName,source:"email",category:"other",subject:subject.replace(/\[QBIT-\d+\]\s*/i,"").slice(0,240)||"Consulta por correo",metadata:{email_message_id:messageId}}).select("*").single();
+        if(error)throw new Error("INBOUND_TICKET_CREATE_FAILED");
+        await addMessage(created.id,{sender_type:"requester",sender_email:sender,body,channel:"email",external_message_id:messageId});
+        try{await mail(sender,"[QBIT-"+created.ticket_number+"] Recibimos tu consulta","Recibimos tu mensaje y creamos el ticket #"+created.ticket_number+". Respondé este correo para agregar información.\n\nQBIT Support");}
+        catch(e){console.error("[QBIT Support] Receipt mail failed",e instanceof Error?e.message:"unknown");}
+      }
+      stage="mark-seen-"+uid;
+      await command("UID STORE "+uid+" +FLAGS (\\Seen)");
+      lastUid=Math.max(lastUid,uid);processed++;
+    }
+    stage="save-mailbox-state";
+    const {error}=await admin!.from("support_mailbox_state").upsert({mailbox:user,uid_validity:validity,last_uid:lastUid,last_synced_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()},{onConflict:"mailbox"});
+    if(error)throw new Error("MAILBOX_STATE_SAVE_FAILED");
+    stage="logout";
+    try{await command("LOGOUT");}catch{}
   } catch(e) {
     console.error("[QBIT Support] IMAP sync stage failed:",stage,e instanceof Error?e.message:"unknown");
-    await admin!.from("support_mailbox_state").upsert({mailbox:user,last_error:e instanceof Error?e.message:"IMAP_SYNC_FAILED",updated_at:new Date().toISOString()},{onConflict:"mailbox"});
+    await admin!.from("support_mailbox_state").upsert({mailbox:user,last_error:stage+": "+(e instanceof Error?e.message:"IMAP_SYNC_FAILED"),updated_at:new Date().toISOString()},{onConflict:"mailbox"});
     throw e;
-  } finally {try{await client.logout();}catch{}}
+  } finally {
+    try{reader.releaseLock();}catch{}
+    try{writer.releaseLock();}catch{}
+    try{conn.close();}catch{}
+  }
   return {processed,mailbox:user};
 }
 
