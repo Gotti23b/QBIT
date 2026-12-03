@@ -135,8 +135,15 @@ Deno.serve(async (req: Request) => {
       const { data, error } = await admin.from("qbit_email_verifications")
         .select("email,verified_at").eq("user_id", user.id).maybeSingle();
       if (error) throw new Error("VERIFICATION_STORAGE_ERROR");
-      const verified = !!data?.verified_at && data.email?.toLowerCase() === user.email.toLowerCase();
-      return json({ verified });
+      const rowVerified = !!data?.verified_at && data.email?.toLowerCase() === user.email.toLowerCase();
+      const claimVerified = user.app_metadata?.qbit_email_verified === true;
+      if (rowVerified !== claimVerified) {
+        const appMetadata = { ...(user.app_metadata || {}), qbit_email_verified: rowVerified };
+        const { error: metadataError } = await admin.auth.admin.updateUserById(user.id, { app_metadata: appMetadata });
+        if (metadataError) throw new Error("VERIFICATION_METADATA_UPDATE_FAILED");
+        return json({ verified: rowVerified, refresh_required: true });
+      }
+      return json({ verified: rowVerified });
     }
     if (action === "send") {
       const result = await sendCode(user.id, user.email);
@@ -173,7 +180,15 @@ Deno.serve(async (req: Request) => {
         updated_at: new Date().toISOString(),
       }).eq("user_id", user.id);
       if (updateError) throw new Error("VERIFICATION_STORAGE_ERROR");
-      return json({ verified: true });
+      const appMetadata = { ...(user.app_metadata || {}), qbit_email_verified: true };
+      const { error: metadataError } = await admin.auth.admin.updateUserById(user.id, { app_metadata: appMetadata });
+      if (metadataError) {
+        await admin.from("qbit_email_verifications").update({
+          verified_at: null, code_hash: null, expires_at: null, updated_at: new Date().toISOString(),
+        }).eq("user_id", user.id);
+        throw new Error("VERIFICATION_METADATA_UPDATE_FAILED");
+      }
+      return json({ verified: true, refresh_required: true });
     }
     return json({ error: "UNKNOWN_ACTION" }, 400);
   } catch (error) {
