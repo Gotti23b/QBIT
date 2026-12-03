@@ -23,7 +23,7 @@ async function getUser(req:Request) {
   return error||!data.user||data.user.is_anonymous?null:data.user;
 }
 async function staff(id:string) {
-  const {data,error}=await admin!.from("rolechecker_memberships").select("role").eq("user_id",id).eq("status","active").in("role",["OWNER","ADMIN"]).limit(1);
+  const {data,error}=await admin!.from("support_staff").select("role").eq("user_id",id).eq("active",true).in("role",["owner","operator"]).limit(1);
   if(error)throw new Error("STAFF_CHECK_FAILED");
   return !!data?.length;
 }
