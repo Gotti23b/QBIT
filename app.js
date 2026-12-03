@@ -734,7 +734,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
       const changed=previous?.id!==u?.id;
       if(changed&&previous&&(cloudDeviceId||cloudTimer||cloudCommandChannel))await stopCloudPresence(previous);
       user=u;
-      let verified=!u||!!u.is_anonymous;
+      let verified=!!u?.is_anonymous;
       let verificationError=null;
       if(u&&!u.is_anonymous){
         try{
@@ -2121,10 +2121,10 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     $("emailVerificationPanel")?.classList.toggle("hidden",!active);
     const label=$("verificationEmailLabel");
     if(label)label.textContent=email?"Enviamos un código a "+email+".":"Verificá la dirección de correo asociada a tu cuenta.";
-    if(active){
-      const description=document.querySelector(".login-description");
-      if(description)description.textContent="Tu cuenta está creada. Confirmá tu correo para entrar a QBIT.";
-    }
+    const description=document.querySelector(".login-description");
+    if(description)description.textContent=active
+      ?"Tu cuenta está creada. Confirmá tu correo para entrar a QBIT."
+      :"Entrá con tu cuenta para sincronizar tus dispositivos y continuar donde lo dejaste.";
   }
   function mailErrorMessage(code){
     const messages={
