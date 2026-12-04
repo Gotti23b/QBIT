@@ -20,7 +20,6 @@ const INTERNAL_PAGES = Object.freeze({
   settings: "Configuración",
   extensions: "Extensiones",
   about: "Acerca de QBIT Browser",
-  "browser-test": "Diagnóstico de QBIT Browser",
   error: "Error"
 });
 
