@@ -36,7 +36,7 @@ jobs:
         run: |
           mkdir -p config
           npm --prefix config init -y
-          npm --prefix config install @capacitor/core @capacitor/cli @capacitor/android
+          npm --prefix config install @capacitor/core@8.6.3 @capacitor/cli@8.6.3 @capacitor/android@8.6.3
 
       - name: Prepare QBIT web app
         run: |

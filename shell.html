@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https: http: crx: qbit:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+<title>QBIT Browser</title>
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<header id="chrome">
+  <div id="progress"></div>
+  <div id="tabstrip" role="tablist" aria-label="Pestañas">
+    <div id="tabs"></div>
+    <button class="icon-btn" id="new-tab" title="Nueva pestaña (Ctrl+T)" aria-label="Nueva pestaña"></button>
+    <div id="strip-fill"></div>
+    <div id="private-badge" hidden><span class="ico" data-icon="private"></span>Navegación privada</div>
+  </div>
+  <div id="toolbar">
+    <button class="icon-btn" id="back" title="Atrás (Alt+←) · Clic derecho: historial" aria-label="Atrás"></button>
+    <button class="icon-btn" id="forward" title="Adelante (Alt+→) · Clic derecho: historial" aria-label="Adelante"></button>
+    <button class="icon-btn" id="reload" title="Volver a cargar (Ctrl+R)" aria-label="Volver a cargar"></button>
+    <button class="icon-btn" id="home" title="Página principal (Alt+Inicio)" aria-label="Página principal"></button>
+    <div id="omnibox">
+      <button id="site-info" title="Ver información del sitio" aria-label="Información del sitio"><span class="ico"></span><span class="label"></span></button>
+      <input id="address" type="text" spellcheck="false" autocomplete="off" aria-label="Barra de direcciones y de búsqueda" placeholder="Buscar o escribir una dirección web">
+      <button id="zoom-badge" title="Restablecer el zoom" hidden></button>
+      <button class="icon-btn small" id="star" title="Agregar esta pestaña a favoritos (Ctrl+D)" aria-label="Agregar a favoritos"></button>
+    </div>
+    <div id="actions"></div>
+    <button class="icon-btn" id="puzzle" title="Extensiones" aria-label="Extensiones"></button>
+    <button class="icon-btn" id="downloads" title="Descargas (Ctrl+J)" aria-label="Descargas" hidden><span class="ring"></span></button>
+    <button class="icon-btn" id="sidepanel" title="Cerrar el panel lateral" aria-label="Cerrar el panel lateral" hidden></button>
+    <button class="icon-btn" id="menu" title="Personalizar y controlar QBIT Browser" aria-label="Menú"></button>
+  </div>
+  <nav id="bookmarks-bar" aria-label="Barra de favoritos" hidden>
+    <div id="bookmarks-items"></div>
+    <button class="bm" id="other-bookmarks" hidden><span class="ico" data-icon="folder"></span><span>Otros favoritos</span></button>
+  </nav>
+  <div id="findbar" hidden>
+    <span class="ico" data-icon="search"></span>
+    <input id="find-input" type="text" placeholder="Buscar en la página" autocomplete="off" spellcheck="false" aria-label="Buscar en la página">
+    <span id="find-count"></span>
+    <button class="icon-btn small" id="find-prev" title="Anterior (Mayús+Intro)" aria-label="Anterior"></button>
+    <button class="icon-btn small" id="find-next" title="Siguiente (Intro)" aria-label="Siguiente"></button>
+    <button class="icon-btn small" id="find-close" title="Cerrar (Esc)" aria-label="Cerrar búsqueda"></button>
+  </div>
+  <div id="notice" role="status" hidden><span id="notice-text"></span><button class="icon-btn small" id="notice-close" aria-label="Cerrar aviso"></button></div>
+</header>
+<main id="page-area">
+  <section id="sadtab" hidden>
+    <div class="sad-icon">☹</div>
+    <h1>Se produjo un error al mostrar esta página</h1>
+    <p>La página dejó de funcionar. Podés volver a cargarla.</p>
+    <button id="sad-reload" class="primary">Volver a cargar</button>
+  </section>
+</main>
+<script src="icons.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Extensiones</title>
+<link rel="stylesheet" href="assets/common.css">
+<link rel="stylesheet" href="assets/extensions.css">
+</head><body>
+<div class="layout"><aside class="side"></aside>
+<main class="content wide">
+  <div class="top"><h1>Extensiones</h1><label class="search"><span class="ico" data-icon="search"></span><input id="search" type="text" placeholder="Buscar extensiones" autocomplete="off"></label></div>
+  <section class="card install">
+    <div class="row">
+      <div class="grow"><div class="title">Instalar desde Chrome Web Store</div><div class="sub">Buscá la extensión en la tienda y tocá "Agregar a Chrome", o pegá acá su dirección.</div></div>
+      <button class="btn primary" id="store"><span data-icon="external" data-size="16"></span>Abrir Chrome Web Store</button>
+    </div>
+    <div class="row">
+      <input type="url" id="store-url" placeholder="https://chromewebstore.google.com/detail/…" style="flex:1">
+      <button class="btn" id="install-url">Instalar</button>
+    </div>
+  </section>
+  <div class="toolbar-row">
+    <label class="inline"><span class="switch"><input type="checkbox" id="dev"><span></span></span>Modo de desarrollador</label>
+    <span style="flex:1"></span>
+    <span id="dev-buttons" hidden><button class="btn" id="load-unpacked"><span data-icon="folderOpen" data-size="16"></span>Cargar descomprimida</button></span>
+    <button class="btn" id="update"><span data-icon="retry" data-size="16"></span>Buscar actualizaciones</button>
+  </div>
+  <div class="ext-grid" id="grid"></div>
+</main></div>
+<script src="assets/icons.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/extensions.js"></script>
+</body></html>

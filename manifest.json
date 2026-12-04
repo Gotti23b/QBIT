@@ -1,0 +1,80 @@
+{
+  "manifest_version": 3,
+  "name": "QBIT Extension",
+  "version": "1.5.59",
+  "description": "Una sola extensión para conectar QBIT Web y QBIT Desktop con proveedores de IA y Artifacts autorizados.",
+  "permissions": [
+    "clipboardRead",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://arena.ai/*",
+    "https://gemini.google.com/*",
+    "https://claude.ai/*",
+    "https://chat.deepseek.com/*",
+    "https://chat.qwen.ai/*",
+    "https://www.meta.ai/*",
+    "https://meta.ai/*",
+    "https://gotti23b.github.io/QBIT/*",
+    "https://qbit.uno/*",
+    "https://www.qbit.uno/*",
+    "http://127.0.0.1/*",
+    "ws://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "QBIT Extension",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://arena.ai/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*",
+        "https://chat.deepseek.com/*",
+        "https://chat.qwen.ai/*",
+        "https://www.meta.ai/*",
+        "https://meta.ai/*"
+      ],
+      "js": [
+        "ai-provider.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://gotti23b.github.io/QBIT/*",
+        "https://qbit.uno/*",
+        "https://www.qbit.uno/*"
+      ],
+      "js": [
+        "qbit-page-main.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://gotti23b.github.io/QBIT/*",
+        "https://qbit.uno/*",
+        "https://www.qbit.uno/*"
+      ],
+      "js": [
+        "qbit-page.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

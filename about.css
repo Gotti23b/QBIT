@@ -1,0 +1,11 @@
+.hero-mark { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: linear-gradient(135deg, #15566a, #123242); color: var(--accent); font-weight: 900; font-size: 30px; }
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 24px; padding: 6px 20px 16px; }
+.key { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: 13px; }
+.key span:last-child { white-space: nowrap; }
+.tm { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tm th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 20px; border-bottom: 1px solid var(--line); }
+.tm td { padding: 8px 20px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.tm td:first-child { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flash { animation: flash 1.4s ease-out; }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: none; } }

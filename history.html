@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Historial</title>
+<link rel="stylesheet" href="assets/common.css">
+<link rel="stylesheet" href="assets/lists.css">
+</head><body>
+<div class="layout"><aside class="side"></aside>
+<main class="content">
+  <div class="top"><h1>Historial</h1><label class="search"><span class="ico" data-icon="search"></span><input id="search" type="text" placeholder="Buscar en el historial" autocomplete="off"></label></div>
+  <div class="toolbar-row">
+    <button class="btn" id="delete-selected" disabled><span data-icon="trash" data-size="16"></span>Eliminar seleccionados</button>
+    <span class="muted" id="selected-count"></span>
+    <span style="flex:1"></span>
+    <label class="inline"><span class="switch"><input type="checkbox" id="enabled"><span></span></span>Guardar historial</label>
+    <button class="btn" id="clear"><span data-icon="trash" data-size="16"></span>Borrar datos de navegación…</button>
+  </div>
+  <div id="list"></div>
+  <div class="more"><button class="btn" id="more" hidden>Mostrar más</button></div>
+</main></div>
+<script src="assets/icons.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/history.js"></script>
+</body></html>

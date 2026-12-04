@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Configuración</title>
+<link rel="stylesheet" href="assets/common.css">
+<link rel="stylesheet" href="assets/settings.css">
+</head><body>
+<div class="layout"><aside class="side"></aside>
+<main class="content">
+  <div class="top"><h1>Configuración</h1><label class="search"><span class="ico" data-icon="search"></span><input id="search" type="text" placeholder="Buscar en la configuración" autocomplete="off"></label></div>
+
+  <section class="card" id="busqueda" data-k="buscador motor búsqueda sugerencias google bing">
+    <h2>Motor de búsqueda</h2>
+    <div class="row"><div class="grow"><div class="title">Motor de búsqueda de la barra de direcciones</div><div class="sub">Se usa cuando escribís algo que no es una dirección web.</div></div><select id="searchEngine"></select></div>
+    <div class="row"><div class="grow"><div class="title">Sugerencias de búsqueda</div><div class="sub">Mientras escribís en la barra de direcciones, se envía el texto al motor de búsqueda para sugerir resultados.</div></div><label class="switch"><input type="checkbox" id="searchSuggestions"><span></span></label></div>
+  </section>
+
+  <section class="card" id="inicio" data-k="inicio iniciar abrir páginas continuar sesión">
+    <h2>Al iniciar</h2>
+    <div class="radio-list">
+      <label><input type="radio" name="startup" value="newtab"> Abrir la página Nueva pestaña</label>
+      <label><input type="radio" name="startup" value="continue"> Continuar donde lo dejaste</label>
+      <label><input type="radio" name="startup" value="urls"> Abrir una página o un conjunto de páginas específicas</label>
+    </div>
+    <div id="startup-urls" class="sublist"></div>
+  </section>
+
+  <section class="card" id="apariencia" data-k="apariencia botón inicio barra favoritos zoom">
+    <h2>Apariencia</h2>
+    <div class="row"><div class="grow"><div class="title">Mostrar el botón de página principal</div><div class="sub" id="home-desc">Nueva pestaña</div></div><label class="switch"><input type="checkbox" id="showHomeButton"><span></span></label></div>
+    <div class="row" id="home-choice"><div class="grow radio-inline"><label><input type="radio" name="homePage" value="newtab"> Nueva pestaña</label><label><input type="radio" name="homePage" value="custom"> Otra página:</label><input type="text" id="homeUrl" placeholder="https://…"></div></div>
+    <div class="row"><div class="grow"><div class="title">Mostrar la barra de favoritos</div><div class="sub">Ctrl+Mayús+B</div></div><label class="switch"><input type="checkbox" id="showBookmarksBar"><span></span></label></div>
+    <div class="row"><div class="grow"><div class="title">Zoom de la página</div><div class="sub">Tamaño predeterminado para los sitios que no tienen un zoom propio.</div></div><select id="defaultZoom"></select></div>
+  </section>
+
+  <section class="card" id="descargas" data-k="descargas carpeta ubicación preguntar guardar">
+    <h2>Descargas</h2>
+    <div class="row"><div class="grow"><div class="title">Ubicación</div><div class="sub" id="downloadDir"></div></div><button class="btn" id="change-dir">Cambiar</button></div>
+    <div class="row"><div class="grow"><div class="title">Preguntar dónde se guardará cada archivo antes de descargarlo</div></div><label class="switch"><input type="checkbox" id="askDownloadLocation"><span></span></label></div>
+    <div class="row"><div class="grow"><div class="title">Mostrar las descargas cuando empiezan</div><div class="sub">Abre la burbuja de descargas junto al botón de la barra de herramientas.</div></div><label class="switch"><input type="checkbox" id="openDownloadsBubble"><span></span></label></div>
+  </section>
+
+  <section class="card" id="privacidad" data-k="privacidad seguridad borrar datos historial cookies caché permisos">
+    <h2>Privacidad y seguridad</h2>
+    <div class="row" id="borrar-datos"><div class="grow"><div class="title">Borrar datos de navegación</div><div class="sub">Borra el historial, las cookies, la caché y más.</div></div><button class="btn" id="open-clear">Borrar datos…</button></div>
+    <div class="row"><div class="grow"><div class="title">Guardar el historial de navegación</div><div class="sub">Las ventanas privadas nunca guardan historial.</div></div><label class="switch"><input type="checkbox" id="historyEnabled"><span></span></label></div>
+  </section>
+
+  <section class="card" id="sitios" data-k="sitios permisos cámara micrófono ubicación notificaciones">
+    <h2>Configuración de sitios</h2>
+    <p class="desc">Permisos que decidiste para cada sitio. Los que no figuran se preguntan cuando el sitio los necesita.</p>
+    <div id="site-list"></div>
+  </section>
+
+  <section class="card" id="idiomas" data-k="idiomas corrector ortográfico traducir">
+    <h2>Idiomas</h2>
+    <div class="row"><div class="grow"><div class="title">Revisión ortográfica</div><div class="sub">Marca las palabras mal escritas en los cuadros de texto de los sitios.</div></div><label class="switch"><input type="checkbox" id="spellcheck"><span></span></label></div>
+    <div class="row"><div class="grow"><div class="title">Traducir páginas a</div><div class="sub">Idioma de "Traducir" en el menú y en el clic derecho.</div></div><select id="translateTarget"></select></div>
+  </section>
+
+  <section class="card" id="integraciones" data-k="google classroom integraciones conectar">
+    <h2>Integraciones de QBIT</h2>
+    <div class="row"><div class="grow"><div class="title">Google Classroom</div><div class="sub">Autoriza a QBIT a leer tus cursos y tareas (requiere el archivo google-oauth.json en la carpeta de datos de QBIT).</div></div><button class="btn" id="classroom">Conectar</button></div>
+  </section>
+
+  <section class="card" id="restablecer" data-k="restablecer valores predeterminados">
+    <h2>Restablecer configuración</h2>
+    <div class="row"><div class="grow"><div class="title">Restaurar los valores predeterminados</div><div class="sub">No se borran el historial, los favoritos ni las contraseñas guardadas en los sitios.</div></div><button class="btn" id="reset">Restablecer</button></div>
+  </section>
+</main></div>
+
+<dialog id="clear-dialog">
+  <h3>Borrar datos de navegación</h3>
+  <div class="body">
+    <label>Intervalo de tiempo<select id="clear-range"><option value="hour">Última hora</option><option value="day">Últimas 24 horas</option><option value="week">Últimos 7 días</option><option value="month">Últimas 4 semanas</option><option value="all" selected>Desde siempre</option></select></label>
+    <label class="check"><input type="checkbox" id="c-history" checked> Historial de navegación</label>
+    <label class="check"><input type="checkbox" id="c-downloads" checked> Historial de descargas (los archivos no se borran)</label>
+    <label class="check"><input type="checkbox" id="c-cookies" checked> Cookies y otros datos de sitios (cerrás sesión en la mayoría)</label>
+    <label class="check"><input type="checkbox" id="c-cache" checked> Imágenes y archivos almacenados en caché</label>
+    <label class="check"><input type="checkbox" id="c-permissions"> Configuración de sitios (permisos)</label>
+  </div>
+  <div class="actions"><button class="btn" id="clear-cancel">Cancelar</button><button class="btn primary" id="clear-ok">Borrar datos</button></div>
+</dialog>
+<script src="assets/icons.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/settings.js"></script>
+</body></html>
