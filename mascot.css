@@ -87,7 +87,7 @@
 #qbit-pet .pet-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 #qbit-pet .pet-title { font-weight: 800; letter-spacing: .7px; color: var(--pet-cyan); }
 #qbit-pet .pet-state-label { color: #8ba7b9; font-size: 11px; }
-#qbit-pet .pet-close, #qbit-pet .pet-modes button, #qbit-pet .pet-send {
+#qbit-pet .pet-close, #qbit-pet .pet-send {
   border: 1px solid #20384e;
   border-radius: 9px;
   background: #102338;
@@ -96,9 +96,8 @@
   font: inherit;
   cursor: pointer;
 }
-#qbit-pet .pet-message { margin: 8px 0 12px; color: #d6eaf4; }
-#qbit-pet .pet-modes { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
-#qbit-pet .pet-modes button[aria-pressed="true"] { border-color: var(--pet-cyan); color: var(--pet-cyan); }
+#qbit-pet .pet-message { margin: 8px 0 12px; color: #d6eaf4; max-height: 240px; overflow: auto; overflow-wrap: anywhere; }
+#qbit-pet .pet-message p { margin: 0 0 6px; }
 #qbit-pet .pet-form { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
 #qbit-pet .pet-input { min-width: 0; width: 100%; border: 1px solid #20384e; border-radius: 9px; padding: 9px; background: #07111f; color: #e7f7ff; font: inherit; }
 #qbit-pet .pet-note { margin: 8px 0 0; font-size: 11px; color: #8ba7b9; }

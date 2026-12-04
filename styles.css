@@ -79,6 +79,9 @@ label{display:block;color:var(--muted);font-size:12px;margin:11px 0 5px}
 .chat-top-actions{display:flex;align-items:center;gap:10px}
 .connection-pill{display:flex;align-items:center;gap:7px;padding:5px 9px;border:1px solid #263b38;border-radius:99px;color:#a8c9bd;font-size:10px}
 .connection-pill i{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.connection-pill.is-pending i{background:#94a3b8}
+.connection-pill.is-off{border-color:#4a3a22;color:#e4c48a}
+.connection-pill.is-off i{background:#f59e0b}
 .icon-button{width:31px;height:31px;padding:0;background:transparent;border-color:var(--line-soft);font-size:17px;color:#9caab6}
 .chat-intro{display:flex;align-items:center;gap:13px;max-width:720px;margin:28px auto 8px;padding:15px 18px;border:1px solid #26323c;border-radius:11px;background:linear-gradient(110deg,#121b23,#10161d)}
 .intro-orb{display:grid;place-items:center;width:39px;height:39px;flex:0 0 39px;border:1px solid #285567;border-radius:12px;background:#102b36}
@@ -113,7 +116,6 @@ label{display:block;color:var(--muted);font-size:12px;margin:11px 0 5px}
 .workspace-panel{display:flex;flex-direction:column;gap:15px;min-width:0;margin:0;padding:16px;border:1px solid var(--line);border-radius:11px;background:#10161d;overflow:auto}
 .panel-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .panel-heading h3{margin:3px 0 0;font-size:14px;font-weight:650}
-.panel-more{padding:3px 8px;border:0;background:transparent;color:var(--muted);font-size:17px}
 .artifact-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:145px;padding:18px 12px;border:1px dashed #34414d;border-radius:9px;background:#0d1319;text-align:center}
 .artifact-icon{display:grid;place-items:center;width:35px;height:35px;margin-bottom:10px;border:1px solid #285366;border-radius:10px;background:#102a36;color:var(--cyan);font-size:20px}
 .artifact-placeholder strong{font-size:11px;color:#d4e0e9}
@@ -126,6 +128,14 @@ label{display:block;color:var(--muted);font-size:12px;margin:11px 0 5px}
 .artifact-list-empty strong,.artifact-list-empty small{display:block}
 .artifact-list-empty strong{font-size:10px;font-weight:600}
 .artifact-list-empty small{margin-top:2px;color:var(--muted);font-size:9px}
+.chat-panel-list{display:flex;flex-direction:column;gap:6px}
+.chat-panel-item{display:flex;align-items:flex-start;gap:9px;padding:9px 10px;border:1px solid var(--line-soft);border-radius:8px;background:#0d1319;min-width:0}
+.chat-panel-item>span{flex:0 0 auto;color:var(--cyan);font-size:14px;line-height:1.2}
+.chat-panel-item.error>span{color:#f87171}
+.chat-panel-item div{min-width:0}
+.chat-panel-item strong,.chat-panel-item small{display:block;overflow:hidden;text-overflow:ellipsis}
+.chat-panel-item strong{font-size:11px;font-weight:600;white-space:nowrap}
+.chat-panel-item small{margin-top:2px;color:var(--muted);font-size:9.5px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .list{display:grid;gap:8px;margin-top:10px}
 .item{padding:11px;border:1px solid var(--line);border-radius:8px;background:#0e151c;overflow-wrap:anywhere}
 .item p{margin:5px 0;white-space:pre-wrap;color:var(--muted);font-size:11px}
@@ -165,7 +175,9 @@ input.switch:checked::after{transform:translateX(16px);background:var(--cyan)}
 .dock-left,.dock-right{display:flex;align-items:center;gap:9px;min-width:0}
 .dock-left strong{font-size:9px;letter-spacing:1px;color:#cbd6df}
 .dock-prompt{color:var(--cyan);font-family:ui-monospace,monospace;font-size:14px;font-weight:800}
-.dock-muted{color:#758391}
+.dock-muted{color:#758391;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-prompt.is-busy{color:var(--cyan);animation:dockBlink 1s steps(2,start) infinite}
+@keyframes dockBlink{to{visibility:hidden}}
 .dock-right .status-dot{width:6px;height:6px;flex-basis:6px}
 .dock-separator{height:13px;width:1px;background:#303b46}
 footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
@@ -459,14 +471,8 @@ body.qbit-desktop .agent-tools{display:block!important;position:relative}
 .cloud-confirm-settings>div strong{font-size:13px}.cloud-confirm-settings>div p,.cloud-confirm-footnote{font-size:10px;margin:5px 0 0}
 .cloud-confirm-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px;background:#0b1520;font-size:11px;color:var(--text)}
 .cloud-confirm-toggle input{width:18px;height:18px;accent-color:var(--cyan);flex:0 0 auto}.cloud-confirm-footnote{grid-column:1/-1}
-.android-releases-page{overflow:hidden}.android-update-panel{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:15px;margin:16px 0;border:1px solid var(--line-soft);border-radius:13px;background:linear-gradient(145deg,rgba(30,190,210,.09),rgba(255,255,255,.01))}
-.android-update-panel strong{font-size:14px}.android-update-panel p{margin:5px 0 0;font-size:11px}.android-release-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
-.android-release-card{min-width:0;padding:15px;border:1px solid var(--line-soft);border-radius:13px;background:rgba(255,255,255,.018)}
-.android-release-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.android-release-heading strong{font-size:14px}.android-release-heading span{font-size:10px}
-.android-release-notes{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto}.android-release-actions{display:flex;gap:8px;flex-wrap:wrap}.android-release-actions button{flex:1}
-.android-release-empty{grid-column:1/-1;padding:20px;text-align:center;border:1px dashed var(--line-soft);border-radius:12px;color:var(--muted)}.android-install-note{font-size:10px;margin-top:16px}
 @media(max-width:760px){.cloud-confirm-settings{grid-template-columns:1fr 1fr}.cloud-confirm-settings>div,.cloud-confirm-footnote{grid-column:1/-1}}
-@media(max-width:620px){.cloud-confirm-settings{grid-template-columns:1fr}.cloud-confirm-settings>div,.cloud-confirm-footnote{grid-column:auto}.android-update-panel{align-items:stretch}.android-update-panel button{width:100%}}
+@media(max-width:620px){.cloud-confirm-settings{grid-template-columns:1fr}.cloud-confirm-settings>div,.cloud-confirm-footnote{grid-column:auto}}
 
 /* Acceso automático de invitado */
 .guest-access-notice{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 13px;margin:0 0 12px;border:1px solid var(--line-soft);border-radius:10px;background:rgba(30,190,210,.055);color:var(--muted);font-size:11px}

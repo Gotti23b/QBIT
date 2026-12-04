@@ -1,4 +1,4 @@
-/* Prototipo independiente de la mascota QBIT; todavía no es el chat real. */
+/* Mascota de QBIT Web/Android: lo que se le escribe lo responde el chat de QBIT. */
 (() => {
   if (window.qbitPC?.isDesktop) return;
   const root = document.createElement("div");
@@ -9,17 +9,12 @@
         <div><div class="pet-title">QBIT <span aria-hidden="true">✦</span></div><div class="pet-state-label" id="qbitPetState">Estado: tranqui</div></div>
         <button type="button" class="pet-close" id="qbitPetClose" aria-label="Cerrar panel">✕</button>
       </div>
-      <p class="pet-message" id="qbitPetMessage">¡Buenas! Soy tu mascotita. Por ahora estoy en modo prototipo. 💠</p>
-      <div class="pet-modes" aria-label="Probar animaciones">
-        <button type="button" data-pet-state="idle" aria-pressed="true">Tranqui</button>
-        <button type="button" data-pet-state="working" aria-pressed="false">Trabajando</button>
-        <button type="button" data-pet-state="resting" aria-pressed="false">Descansando</button>
-      </div>
+      <div class="pet-message" id="qbitPetMessage" aria-live="polite">¡Buenas! Soy QBIT. Escribime y te respondo con el chat. 💠</div>
       <form class="pet-form" id="qbitPetForm">
-        <input class="pet-input" id="qbitPetInput" maxlength="160" placeholder="Decile algo a QBIT…" aria-label="Mensaje para la mascota">
+        <input class="pet-input" id="qbitPetInput" maxlength="2000" placeholder="Decile algo a QBIT…" aria-label="Mensaje para la mascota">
         <button class="pet-send" type="submit">Enviar</button>
       </form>
-      <p class="pet-note">Prototipo visual: todavía no está conectado al asistente.</p>
+      <p class="pet-note">La respuesta también queda guardada en el chat.</p>
     </section>
     <button type="button" class="pet-toggle" id="qbitPetToggle" data-state="idle" aria-label="Abrir mascota QBIT" aria-expanded="false" title="Arrastrame o tocame">
       <span class="pet-face" aria-hidden="true"><span class="pet-eyes"><i></i><i></i></span><span class="pet-mouth"></span></span>
@@ -41,9 +36,6 @@
     if (!stateNames[state]) return;
     toggle.dataset.state = state;
     stateLabel.textContent = "Estado: " + stateNames[state];
-    root.querySelectorAll("[data-pet-state]").forEach(button => {
-      button.setAttribute("aria-pressed", String(button.dataset.petState === state));
-    });
   }
   function setOpen(open) {
     panel.hidden = !open;
@@ -78,24 +70,29 @@
     setOpen(panel.hidden);
   });
   close.addEventListener("click", () => setOpen(false));
-  root.querySelectorAll("[data-pet-state]").forEach(button => {
-    button.addEventListener("click", () => {
-      setState(button.dataset.petState);
-      const messages = {
-        idle: "¡Listo! Estoy tranqui, esperando que me necesites. 💠",
-        working: "¡Modo trabajo activado! La animación es de prueba por ahora. ⚙️",
-        resting: "Shhh… modo descanso. Avisame cuando quieras seguir. 🌙"
-      };
-      message.textContent = messages[button.dataset.petState];
-    });
+  let waiting = false, waitTimer = null;
+  const finish = () => { waiting = false; if (waitTimer) clearTimeout(waitTimer); waitTimer = null; input.disabled = false; setState("idle"); };
+  window.addEventListener("qbit:pet-web-reply", event => {
+    if (!waiting) return;
+    const text = String(event.detail?.text || "");
+    message.replaceChildren(window.QBITMarkdown?.render ? window.QBITMarkdown.render(text) : document.createTextNode(text));
+    finish();
   });
   form.addEventListener("submit", event => {
     event.preventDefault();
     const text = input.value.trim();
-    if (!text) return;
-    message.textContent = "¡Te leí! 😄 Todavía soy un prototipo y no puedo responder de verdad: más adelante me conectamos al chat de QBIT.";
+    if (!text || waiting) return;
+    const app = document.getElementById("appView");
+    if (!app || app.classList.contains("hidden")) {
+      message.textContent = "Primero entrá a QBIT (con tu cuenta o como invitado) y te respondo. 🙂";
+      return;
+    }
+    waiting = true;
     input.value = "";
+    input.disabled = true;
+    message.textContent = "Lo estoy pensando… 💠";
     setState("working");
-    window.setTimeout(() => setState("idle"), 1400);
+    window.dispatchEvent(new CustomEvent("qbit:pet-web-message", { detail: { text } }));
+    waitTimer = setTimeout(() => { if (waiting) { message.textContent = "Tardé demasiado. La respuesta va a quedar en el chat de QBIT."; finish(); } }, 120000);
   });
 })();

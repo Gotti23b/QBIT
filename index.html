@@ -342,7 +342,7 @@
         <div class="sidebar-account">
           <span class="sidebar-account-avatar">Q</span>
           <span class="sidebar-account-copy"><strong id="sidebarAccountName">Invitado</strong><small id="sidebarAccountDetail">Cuenta QBIT</small></span>
-          <span class="sidebar-version">1.6.62</span>
+          <span id="sidebarVersion" class="sidebar-version"></span>
         </div>
         <button id="logoutBtn" class="sidebar-update-button" type="button">↪ Cambiar cuenta / salir</button>
         <div class="sidebar-update">
@@ -356,7 +356,7 @@
     <div class="chat-surface">
       <div class="chat-topline">
         <div><span class="eyebrow">CONVERSACIÓN ACTUAL</span><h2>Asistente <span id="activeProvider" class="active-provider hidden" aria-live="polite"></span></h2></div>
-        <div class="chat-top-actions"><span class="connection-pill"><i></i> Espacio listo</span><button id="clearChat" class="icon-button" type="button" title="Limpiar chat">↻</button></div>
+        <div class="chat-top-actions"><span id="aiConnectionPill" class="connection-pill is-pending" title="Estado de la conexión con la IA"><i></i> <span>Comprobando la IA…</span></span><button id="clearChat" class="icon-button" type="button" title="Limpiar chat">↻</button></div>
       </div>
       <div class="chat-intro"><div class="intro-orb"><img src="qbit-icon.svg" alt=""></div><div><strong>¿En qué trabajamos?</strong><p>Escribile a QBIT. Podés pedir ayuda, consultar a tu IA conectada o ejecutar acciones desde el chat.</p></div></div>
       <div id="chatbox" class="chatbox" aria-live="polite"><div class="bubble bot"><small>QBIT</small>¡Hola! Soy QBIT. Agregá comandos y respuestas en el panel de administración para empezar. ✨</div></div>
@@ -380,11 +380,11 @@
       <div class="composer-hint"><span>QBIT puede cometer errores. Revisá las acciones antes de confirmarlas.</span><span>ENTER ↵</span></div>
     </div>
     <aside class="workspace-panel">
-      <div class="panel-heading"><div><span class="eyebrow">WORKSPACE</span><h3>Archivos</h3></div><button class="panel-more" type="button" aria-label="Más opciones">···</button></div>
-      <div class="artifact-placeholder"><span class="artifact-icon">▧</span><strong>Sin archivos abiertos</strong><p>Los archivos relacionados con tu trabajo van a aparecer en este espacio.</p></div>
+      <div class="panel-heading"><div><span class="eyebrow">ESTE CHAT</span><h3>Archivos</h3></div><span id="chatFilesCount" class="muted">0</span></div>
+      <div id="chatFilesPanel"><div class="artifact-placeholder"><span class="artifact-icon">▧</span><strong>Sin archivos adjuntos</strong><p>Los archivos que adjuntes en este chat van a aparecer acá.</p></div></div>
       <div class="panel-divider"></div>
-      <div class="mini-heading"><span>ARTEFACTOS</span><span class="muted">0</span></div>
-      <div id="artifactPanel" class="artifact-list-empty"><span>◇</span><div><strong>Sin artefactos todavía</strong><small>Los resultados de tus acciones aparecerán acá.</small></div></div>
+      <div class="mini-heading"><span>ARTEFACTOS</span><span id="artifactCount" class="muted">0</span></div>
+      <div id="artifactPanel"><div class="artifact-list-empty"><span>◇</span><div><strong>Sin artefactos todavía</strong><small>Las acciones que QBIT haga en tu equipo desde este chat aparecerán acá.</small></div></div></div>
       <div class="panel-divider"></div>
       <div class="mini-heading"><span>COMANDOS RÁPIDOS</span><span class="muted">QBIT</span></div>
       <div id="quickCommands" class="list"><div class="empty">Todavía no hay comandos.</div></div>
@@ -465,7 +465,6 @@
   <section id="browserView" class="hidden"><div class="card browser-page"><span class="eyebrow">NAVEGADOR INTEGRADO</span><h2>QBIT Browser 🌐</h2><p class="muted">Tu navegador Chromium propio, con sesión persistente y asistencia de IA integrada. No necesita las extensiones de Chrome, Edge o Brave.</p><div class="browser-launch-card"><div class="browser-launch-mark">Q</div><div class="browser-launch-copy"><strong>QBIT Browser · Chromium</strong><span class="muted">Usá la barra de direcciones y los controles de navegación en la ventana del navegador.</span></div><button id="browserOpenHome" class="primary" type="button">Abrir navegador</button></div><h3>Accesos rápidos</h3><p class="muted">Abrí directamente un proveedor en QBIT Browser. Si ya está abierto, QBIT navega a la dirección elegida en esa misma ventana.</p><div class="browser-shortcuts"><button type="button" data-browser-url="https://chatgpt.com/">ChatGPT</button><button type="button" data-browser-url="https://gemini.google.com/">Gemini</button><button type="button" data-browser-url="https://claude.ai/">Claude</button><button type="button" data-browser-url="https://chat.deepseek.com/">DeepSeek</button><button type="button" data-browser-url="https://www.qwen.ai/">Qwen</button></div><p id="browserPageStatus" class="notice" aria-live="polite">QBIT Browser está disponible en QBIT Desktop para Windows.</p><div class="browser-feature-list"><span>✓ Perfil y sesión persistentes</span><span>✓ IA integrada en proveedores compatibles</span><span>✓ Navegación, atrás, adelante y recarga</span><span>✓ Pestaña del navegador independiente de las extensiones</span></div></div></section>
   <section id="cloudView" class="hidden"><div class="card cloud-page"><div class="section-heading cloud-page-heading"><div><span class="eyebrow">QBIT CONNECT</span><h2>Dispositivos</h2><p class="muted">Tus equipos vinculados, su estado y las herramientas disponibles en cada uno.</p></div><button id="cloudRefresh" class="small" type="button">↻ Actualizar</button></div><p id="cloudStatus" class="notice" aria-live="polite">Conectando…</p><div class="cloud-summary-row"><strong id="cloudSummary">Buscando dispositivos…</strong><span class="cloud-live-indicator"><i></i> Actualización automática</span></div>
 <div class="cloud-confirm-settings"><div><strong>Autorizaciones remotas</strong><p class="muted">Activado: pregunta antes de cada acción. Desactivado: omite la confirmación adicional de QBIT.</p></div><label class="cloud-confirm-toggle"><span>Windows · pedir confirmación</span><input id="cloudConfirmWindows" type="checkbox" checked></label><label class="cloud-confirm-toggle"><span>Android · pedir confirmación</span><input id="cloudConfirmAndroid" type="checkbox" checked></label><p class="muted cloud-confirm-footnote">Los permisos de Android, Accesibilidad y las protecciones del sistema operativo siguen vigentes.</p></div><div class="cloud-filter-bar"><input id="cloudDeviceSearch" type="search" placeholder="Buscar un dispositivo…" aria-label="Buscar un dispositivo"><select id="cloudPlatformFilter" aria-label="Filtrar por plataforma"><option value="all">Todas las plataformas</option><option value="windows">Windows</option><option value="android">Android</option><option value="web">Web</option></select><select id="cloudStateFilter" aria-label="Filtrar por estado"><option value="all">Todos los estados</option><option value="online">En línea</option><option value="offline">Desconectados</option></select></div><p class="muted cloud-device-hint">Las acciones remotas requieren que el dispositivo esté conectado. Configurá las confirmaciones por plataforma abajo. En Android, habilitá el permiso de Accesibilidad desde el panel del dispositivo.</p><div id="cloudDeviceList" class="cloud-device-grid"><p class="muted">Cargando dispositivos…</p></div><div id="cloudDeviceDetail" class="cloud-device-detail hidden"></div><div class="cloud-history-section"><div class="cloud-history-title"><div><span class="eyebrow">REGISTRO</span><h3>Actividad reciente</h3></div><span class="muted">Últimas 10 acciones</span></div><div id="cloudCommandHistory" class="cloud-history-grid">Todavía no hay acciones.</div></div></div></section>
-  <section id="androidReleasesView" class="hidden"><div class="card android-releases-page"><div class="section-heading"><div><span class="eyebrow">GITHUB RELEASES · ANDROID</span><h2>Releases Android</h2><p class="muted">Descargá las APK publicadas en GitHub. Esta sección usa etiquetas android-v y no modifica las releases de Windows.</p></div><button id="androidReleaseRefresh" class="small" type="button">↻ Actualizar lista</button></div><div class="android-update-panel"><div><strong>Actualizaciones</strong><p id="androidReleaseStatus" class="muted" aria-live="polite">Consultando las releases…</p></div><button id="androidUpdateButton" class="primary" type="button">⟳ Buscar actualizaciones</button></div><div id="androidReleaseList" class="android-release-list"><p class="muted">Cargando APKs…</p></div><p class="muted android-install-note">En Android, QBIT descarga la APK mediante el gestor de descargas del sistema. Cuando termine, abrí la notificación y confirmá la instalación. Android puede pedir habilitar «Instalar apps desconocidas» para QBIT.</p></div></section>
   <section id="mascotSettingsView" class="hidden">
     <div class="card"><h2>Configuración de la mascota 🤖</h2><p class="muted">Personalizá cómo se ve y se comporta la mascota de escritorio de QBIT en Windows.</p>
       <p id="petSettingsNotice" class="notice" aria-live="polite">Cargando configuración…</p>
@@ -494,8 +493,8 @@
     </div>
   </section>
       <div class="desktop-dock" aria-label="Estado de QBIT">
-        <div class="dock-left"><span class="dock-prompt">›_</span><strong>ACTIVIDAD</strong><span class="dock-muted">No hay procesos en ejecución</span></div>
-        <div class="dock-right"><span class="status-dot"></span><span>Backend listo</span><span class="dock-separator"></span><span class="dock-muted">QBIT Desktop · v1.6.54</span></div>
+        <div class="dock-left"><span id="dockPrompt" class="dock-prompt">›_</span><strong>ACTIVIDAD</strong><span id="dockActivity" class="dock-muted" aria-live="polite">Sin actividad en curso</span></div>
+        <div class="dock-right"><span id="dockPlatform" class="dock-muted"></span></div>
       </div>
     </main>
   </div>
