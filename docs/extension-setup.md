@@ -4,7 +4,7 @@ QBIT utiliza **una sola extensión**: `browser-extension/`. Esa extensión conec
 
 ## Instalar en Chrome, Edge o Brave
 
-1. Ejecutá `install-qbit-extension.bat` del paquete, o abrí manualmente `chrome://extensions`.
+1. Ejecutá `install-qbit-extension.bat` del paquete `QBIT-Extension-Installer.zip` (lo arma GitHub Actions en cada cambio de `main`, en la sección *Artifacts* de la ejecución "Package the single QBIT browser extension"), o abrí manualmente `chrome://extensions`.
 2. Activá **Modo de desarrollador** y elegí **Cargar descomprimida**.
 3. Seleccioná la carpeta `browser-extension`.
 4. Abrí QBIT Web y una pestaña con sesión iniciada en ChatGPT, Gemini, Claude, DeepSeek, Qwen, Arena.ai o Meta AI.

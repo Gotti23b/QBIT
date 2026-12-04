@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, Tray, Menu, nativeImage, screen, dialog, clipboard, Notification, desktopCapturer, session, safeStorage, protocol, webContents } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, screen, dialog, clipboard, Notification, desktopCapturer, session, safeStorage, protocol } = require("electron");
 const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -33,6 +33,27 @@ const connectorPending=new Map();
 const webArtifactPending=new Map();
 let petExpanded = false;
 let petOcrWorkerPromise = null;
+// Los canales "qbit:" solo los atienden las ventanas propias de QBIT (chat, mascota y manito),
+// con su página local cargada. Una página web nunca llega a estos permisos (abrir programas,
+// archivos, volumen, etc.), aunque algún día se colara en una de esas ventanas.
+function isQbitAppSender(event) {
+  const sender = event?.sender;
+  if (!sender || sender.isDestroyed()) return false;
+  const own = [mainWindow, petWindow, petCursorWindow].some(win => win && !win.isDestroyed() && win.webContents === sender);
+  const frameUrl = String(event.senderFrame?.url || "");
+  return own && frameUrl.startsWith("file:");
+}
+const qbitIpc = {
+  handle(channel, listener) {
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!isQbitAppSender(event)) throw new Error("Solicitud no autorizada.");
+      return listener(event, ...args);
+    });
+  },
+  on(channel, listener) {
+    ipcMain.on(channel, (event, ...args) => { if (isQbitAppSender(event)) listener(event, ...args); });
+  }
+};
 const DEFAULT_PET_SETTINGS = Object.freeze({ visible: true, size: "normal", animations: true });
 let petSettings = { ...DEFAULT_PET_SETTINGS };
 function petSettingsPath() { return path.join(app.getPath("userData"), "pet-settings.json"); }
@@ -212,11 +233,11 @@ function setupAutoUpdater() {
     Promise.resolve().then(() => autoUpdater.checkForUpdates()).catch(err => reportUpdateError(err, "Búsqueda automática"));
   }, 5000);
 }
-ipcMain.handle("qbit:update-state-get", e => {
+qbitIpc.handle("qbit:update-state-get", e => {
   if (!mainWindow || e.sender !== mainWindow.webContents) throw new Error("No autorizado.");
   return { ...updateState, current: app.getVersion() };
 });
-ipcMain.handle("qbit:update-check", async e => {
+qbitIpc.handle("qbit:update-check", async e => {
   if (!mainWindow || e.sender !== mainWindow.webContents) throw new Error("No autorizado.");
   if (!autoUpdater || !app.isPackaged) return { status: "dev", current: app.getVersion(), message: "Estás usando QBIT en modo desarrollo (" + app.getVersion() + "). Las actualizaciones funcionan en la versión instalada." };
   if (updateState.status === "ready") { askToRestart({ version: updateState.version }); return { ...updateState, current: app.getVersion() }; }
@@ -252,65 +273,65 @@ function writeQbitAuthStore(store) {
 function isMainAuthStorageSender(sender) {
   return !!mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents;
 }
-ipcMain.handle("qbit:auth-storage-get", (event, key) => {
+qbitIpc.handle("qbit:auth-storage-get", (event, key) => {
   if (!isMainAuthStorageSender(event.sender) || typeof key !== "string" || key.length > 180) throw new Error("No autorizado.");
   const store = readQbitAuthStore();
   return typeof store[key] === "string" ? store[key] : null;
 });
-ipcMain.handle("qbit:auth-storage-set", (event, key, value) => {
+qbitIpc.handle("qbit:auth-storage-set", (event, key, value) => {
   if (!isMainAuthStorageSender(event.sender) || typeof key !== "string" || key.length > 180 || typeof value !== "string" || value.length > 100000) throw new Error("No autorizado.");
   const store = readQbitAuthStore();
   store[key] = value;
   writeQbitAuthStore(store);
   return true;
 });
-ipcMain.handle("qbit:auth-storage-remove", (event, key) => {
+qbitIpc.handle("qbit:auth-storage-remove", (event, key) => {
   if (!isMainAuthStorageSender(event.sender) || typeof key !== "string" || key.length > 180) throw new Error("No autorizado.");
   const store = readQbitAuthStore();
   delete store[key];
   writeQbitAuthStore(store);
   return true;
 });
-ipcMain.handle("qbit:app-version", () => app.getVersion());
+qbitIpc.handle("qbit:app-version", () => app.getVersion());
 const spotify = createSpotifyIntegration({ app, shell, safeStorage });
 
-ipcMain.handle("qbit:spotify-connect", async e => {
+qbitIpc.handle("qbit:spotify-connect", async e => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.connect();
 });
-ipcMain.handle("qbit:spotify-disconnect", e => {
+qbitIpc.handle("qbit:spotify-disconnect", e => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.disconnect();
 });
-ipcMain.handle("qbit:spotify-status", async e => {
+qbitIpc.handle("qbit:spotify-status", async e => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.status();
 });
-ipcMain.handle("qbit:spotify-search", async (e, query, type, limit) => {
+qbitIpc.handle("qbit:spotify-search", async (e, query, type, limit) => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.search(query, type, limit);
 });
-ipcMain.handle("qbit:spotify-playlists", async (e, limit) => {
+qbitIpc.handle("qbit:spotify-playlists", async (e, limit) => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.playlists(limit);
 });
-ipcMain.handle("qbit:spotify-create-playlist", async (e, name, description, isPublic) => {
+qbitIpc.handle("qbit:spotify-create-playlist", async (e, name, description, isPublic) => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.createPlaylist(name, description, isPublic);
 });
-ipcMain.handle("qbit:spotify-add-tracks", async (e, playlistId, uris) => {
+qbitIpc.handle("qbit:spotify-add-tracks", async (e, playlistId, uris) => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.addTracks(playlistId, uris);
 });
-ipcMain.handle("qbit:spotify-current", async e => {
+qbitIpc.handle("qbit:spotify-current", async e => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.currentPlayback();
 });
-ipcMain.handle("qbit:spotify-devices", async e => {
+qbitIpc.handle("qbit:spotify-devices", async e => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.devices();
 });
-ipcMain.handle("qbit:spotify-playback", async (e, action, deviceId) => {
+qbitIpc.handle("qbit:spotify-playback", async (e, action, deviceId) => {
   if (!isMainAuthStorageSender(e.sender)) throw new Error("No autorizado.");
   return spotify.playback(action, deviceId);
 });
@@ -350,9 +371,9 @@ async function askBrowserAI(message){
  }
  throw new Error("No hay una pestaña de IA lista en QBIT Browser ni una extensión conectada. Abrí ChatGPT, Gemini, Claude, DeepSeek o Qwen y esperá a que termine de cargar.");
 }
-ipcMain.handle("qbit:browser-action",async(e,p={})=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.executeAction(p);});
-ipcMain.handle("qbit:browser-open",async(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");await qbitBrowser.open(typeof url==="string"?url:"");return{ok:true};});
-ipcMain.handle("qbit:browser-ai-control",async(e,task)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.aiControl(task,askBrowserAI);});
+qbitIpc.handle("qbit:browser-action",async(e,p={})=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.executeAction(p);});
+qbitIpc.handle("qbit:browser-open",async(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");await qbitBrowser.open(typeof url==="string"?url:"");return{ok:true};});
+qbitIpc.handle("qbit:browser-ai-control",async(e,task)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.aiControl(task,askBrowserAI);});
 
 // Captura de pantalla para Remote Desktop. Nunca se concede automáticamente:
 // el usuario debe elegir una pantalla en un diálogo nativo de Windows.
@@ -807,7 +828,7 @@ Start-Sleep -Milliseconds 250
   return runWindowsCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encodePowerShell(script)], 12000);
 }
 
-ipcMain.handle("qbit:pet-cursor-move", (event, x, y, mode = "pointer") => {
+qbitIpc.handle("qbit:pet-cursor-move", (event, x, y, mode = "pointer") => {
   if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud no autorizada.");
   const px = Number(x), py = Number(y);
   const display = screen.getPrimaryDisplay();
@@ -817,7 +838,7 @@ ipcMain.handle("qbit:pet-cursor-move", (event, x, y, mode = "pointer") => {
   return { ok: true };
 });
 
-ipcMain.handle("qbit:pet-cursor-action", async (event, action, args = {}) => {
+qbitIpc.handle("qbit:pet-cursor-action", async (event, action, args = {}) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud no autorizada.");
   const x = Number(args.x), y = Number(args.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Coordenadas no válidas.");
@@ -863,7 +884,7 @@ async function getPetOcrWorker() {
   return petOcrWorkerPromise;
 }
 
-ipcMain.handle("qbit:pet-observe-screen", async event => {
+qbitIpc.handle("qbit:pet-observe-screen", async event => {
   if (!petWindow || petWindow.isDestroyed() || event.sender !== petWindow.webContents) {
     throw new Error("Solicitud no autorizada.");
   }
@@ -906,11 +927,11 @@ ipcMain.handle("qbit:pet-observe-screen", async event => {
   };
 });
 
-ipcMain.handle("qbit:pet-settings-get", event => {
+qbitIpc.handle("qbit:pet-settings-get", event => {
   if ((!mainWindow || event.sender !== mainWindow.webContents) && (!petWindow || event.sender !== petWindow.webContents)) throw new Error("Solicitud no autorizada.");
   return { ...petSettings };
 });
-ipcMain.handle("qbit:pet-settings-set", (event, settings) => {
+qbitIpc.handle("qbit:pet-settings-set", (event, settings) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud no autorizada.");
   if (!settings || typeof settings !== "object") throw new Error("Configuración inválida.");
   petSettings = {
@@ -932,7 +953,7 @@ ipcMain.handle("qbit:pet-settings-set", (event, settings) => {
   } else if (petSettings.visible) createPetWindow();
   return { ...petSettings };
 });
-ipcMain.handle("qbit:pet-position-reset", event => {
+qbitIpc.handle("qbit:pet-position-reset", event => {
   if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud no autorizada.");
   if (!petWindow || petWindow.isDestroyed()) createPetWindow();
   if (petWindow && !petWindow.isDestroyed()) {
@@ -948,17 +969,17 @@ ipcMain.handle("qbit:pet-position-reset", event => {
   return true;
 });
 
-ipcMain.handle("qbit:pet-position", event => {
+qbitIpc.handle("qbit:pet-position", event => {
   if (!petWindow || petWindow.isDestroyed() || event.sender !== petWindow.webContents) return null;
   const [x, y] = petWindow.getPosition();
   return { x, y };
 });
-ipcMain.handle("qbit:pet-resize", (event, expanded) => {
+qbitIpc.handle("qbit:pet-resize", (event, expanded) => {
   if (!petWindow || petWindow.isDestroyed() || event.sender !== petWindow.webContents) return false;
   resizePet(Boolean(expanded));
   return true;
 });
-ipcMain.handle("qbit:pet-move", (event, x, y) => {
+qbitIpc.handle("qbit:pet-move", (event, x, y) => {
   if (!petWindow || petWindow.isDestroyed() || event.sender !== petWindow.webContents) return false;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
   const [width, height] = petWindow.getSize();
@@ -966,7 +987,7 @@ ipcMain.handle("qbit:pet-move", (event, x, y) => {
   petWindow.setPosition(pos.x, pos.y, false);
   return true;
 });
-ipcMain.handle("qbit:pet-send-message", (event, rawText) => {
+qbitIpc.handle("qbit:pet-send-message", (event, rawText) => {
   if (!petWindow || event.sender !== petWindow.webContents) return false;
   if (typeof rawText !== "string" || !rawText.trim() || rawText.length > 12000) throw new Error("El mensaje no es válido.");
   const message = rawText.trim();
@@ -981,34 +1002,34 @@ ipcMain.handle("qbit:pet-send-message", (event, rawText) => {
   else deliver();
   return true;
 });
-ipcMain.on("qbit:pet-reply", (event, rawText) => {
+qbitIpc.on("qbit:pet-reply", (event, rawText) => {
   if (!mainWindow || event.sender !== mainWindow.webContents || !petWindow || petWindow.isDestroyed()) return;
   if (typeof rawText === "string") petWindow.webContents.send("qbit:pet-reply", rawText.slice(0, 2000));
 });
-ipcMain.handle("qbit:pet-show-main", event => {
+qbitIpc.handle("qbit:pet-show-main", event => {
   if (!petWindow || event.sender !== petWindow.webContents) return false;
   createWindow();
   return true;
 });
-ipcMain.handle("qbit:pet-hide", event => {
+qbitIpc.handle("qbit:pet-hide", event => {
   if (!petWindow || event.sender !== petWindow.webContents) return false;
   petWindow.hide();
   return true;
 });
 
-ipcMain.handle("qbit:web-artifact-result",(e,id,result)=>{
+qbitIpc.handle("qbit:web-artifact-result",(e,id,result)=>{
   if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");
   const key=String(id||"");const pending=webArtifactPending.get(key);if(!pending)return {ok:false};
   clearTimeout(pending.timer);webArtifactPending.delete(key);
   if(pending.socket.readyState===WebSocket.OPEN)pending.socket.send(JSON.stringify({type:"web_artifact_result",id:key,ok:true,result:String(result||"")}));
   return {ok:true};
 });
-ipcMain.handle("qbit:show-window",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");mainWindow.show();mainWindow.focus();return {ok:true};});
-ipcMain.handle("qbit:connector-start",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return startConnectorServer();});
-ipcMain.handle("qbit:connector-stop",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return stopConnectorServer();});
-ipcMain.handle("qbit:connector-status",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return {running:!!connectorServer,connected:connectorConnected(),extensionVersion:bundledExtensionVersion()};});
-ipcMain.handle("qbit:connector-open-folder",async e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");const extensionRoot=app.isPackaged?process.resourcesPath:getAppRoot();const err=await shell.openPath(extensionRoot);if(err)throw new Error(err);return {ok:true,path:extensionRoot};});
-ipcMain.handle("qbit:connector-open-chrome",async e=>{
+qbitIpc.handle("qbit:show-window",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");mainWindow.show();mainWindow.focus();return {ok:true};});
+qbitIpc.handle("qbit:connector-start",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return startConnectorServer();});
+qbitIpc.handle("qbit:connector-stop",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return stopConnectorServer();});
+qbitIpc.handle("qbit:connector-status",e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return {running:!!connectorServer,connected:connectorConnected(),extensionVersion:bundledExtensionVersion()};});
+qbitIpc.handle("qbit:connector-open-folder",async e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");const extensionRoot=app.isPackaged?process.resourcesPath:getAppRoot();const err=await shell.openPath(extensionRoot);if(err)throw new Error(err);return {ok:true,path:extensionRoot};});
+qbitIpc.handle("qbit:connector-open-chrome",async e=>{
   if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");
   await startConnectorServer();
   const roots=[process.env.PROGRAMFILES,process.env["PROGRAMFILES(X86)"],process.env.LOCALAPPDATA].filter(Boolean);
@@ -1044,9 +1065,9 @@ ipcMain.handle("qbit:connector-open-chrome",async e=>{
   child.unref();
   return {ok:true,browser:browser.name,profilePath,message:browser.name+" se inició con perfil independiente, flags de segundo plano y la única QBIT Extension cargada."};
 });
-ipcMain.handle("qbit:connector-ask",async(e,msg)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return askBrowserAI(msg);});
+qbitIpc.handle("qbit:connector-ask",async(e,msg)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return askBrowserAI(msg);});
 
-ipcMain.handle("qbit:open-url", async (_event, rawUrl) => {
+qbitIpc.handle("qbit:open-url", async (_event, rawUrl) => {
   if (typeof rawUrl !== "string") throw new Error("Dirección web inválida.");
   let parsed;
   try { parsed = new URL(rawUrl); } catch { throw new Error("La dirección web no es válida."); }
@@ -1055,14 +1076,14 @@ ipcMain.handle("qbit:open-url", async (_event, rawUrl) => {
   return { ok: true };
 });
 
-ipcMain.handle("qbit:status", async () => {
+qbitIpc.handle("qbit:status", async () => {
   const cpus = os.cpus();
   const batteryText = await runWindowsCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_Battery | Select-Object -First 1 -ExpandProperty EstimatedChargeRemaining) -join ''"], 5000).catch(() => "");
   const batteryPercent = /^\d{1,3}$/.test(batteryText) ? Number(batteryText) : null;
   return { os: os.type() + " " + os.release(), computer: os.hostname(), cpu: cpus[0]?.model || "No disponible", logicalProcessors: cpus.length, ramTotalGB: Number((os.totalmem() / 1024 ** 3).toFixed(1)), ramFreeGB: Number((os.freemem() / 1024 ** 3).toFixed(1)), uptimeHours: Number((os.uptime() / 3600).toFixed(1)), batteryPercent };
 });
 
-ipcMain.handle("qbit:open-app", async (_event, appName) => {
+qbitIpc.handle("qbit:open-app", async (_event, appName) => {
   if (typeof appName !== "string") throw new Error("Nombre de aplicación inválido.");
   const key = appName.toLocaleLowerCase("es").trim();
   const appSpec = allowedApps[key];
@@ -1072,13 +1093,13 @@ ipcMain.handle("qbit:open-app", async (_event, appName) => {
   return { ok: true, message: "Abriendo " + key + "." };
 });
 
-ipcMain.handle("qbit:open-anything", async (event, query) => {
+qbitIpc.handle("qbit:open-anything", async (event, query) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud no autorizada.");
   if (typeof query !== "string" || !query.trim() || query.length > 180) throw new Error("Nombre de archivo o aplicación inválido.");
   return openAnything(query.trim());
 });
 
-ipcMain.handle("qbit:open-folder", async (_event, folderName) => {
+qbitIpc.handle("qbit:open-folder", async (_event, folderName) => {
   if (typeof folderName !== "string") throw new Error("Carpeta inválida.");
   const key = folderName.toLocaleLowerCase("es").trim();
   const getPath = knownFolders[key];
@@ -1088,7 +1109,7 @@ ipcMain.handle("qbit:open-folder", async (_event, folderName) => {
   return { ok: true, message: "Abriendo " + key + "." };
 });
 
-ipcMain.handle("qbit:volume", async (_event, action, level) => {
+qbitIpc.handle("qbit:volume", async (_event, action, level) => {
   if (action === "set") {
     const target = Math.round(Number(level));
     if (!Number.isInteger(target) || target < 0 || target > 100) throw new Error("El volumen tiene que estar entre 0 y 100.");
@@ -1122,24 +1143,24 @@ const SETTINGS_PAGES = Object.freeze({
   notifications: "ms-settings:notifications",
   privacy: "ms-settings:privacy"
 });
-ipcMain.handle("qbit:open-settings", async (_event, page) => {
+qbitIpc.handle("qbit:open-settings", async (_event, page) => {
   const uri = SETTINGS_PAGES[String(page || "system").toLowerCase()];
   if (!uri) throw new Error("Esa sección de Configuración no está habilitada.");
   await shell.openExternal(uri);
   return { ok: true, message: "Abriendo Configuración de Windows." };
 });
-ipcMain.handle("qbit:lock-pc", async () => {
+qbitIpc.handle("qbit:lock-pc", async () => {
   await runWindowsCommand("rundll32.exe", ["user32.dll,LockWorkStation"], 5000);
   return { ok: true, message: "Bloqueando la PC." };
 });
-ipcMain.handle("qbit:battery-info", async () => {
+qbitIpc.handle("qbit:battery-info", async () => {
   const raw = await runWindowsCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
     "$b=Get-CimInstance Win32_Battery | Select-Object -First 1; if($null -eq $b){'null'}else{$b | Select-Object Name,Status,EstimatedChargeRemaining,BatteryStatus,EstimatedRunTime | ConvertTo-Json -Compress}"], 7000);
   if (!raw || raw === "null") return { ok: true, message: "Windows no detecta una batería en este equipo." };
   let b; try { b = JSON.parse(raw); } catch { throw new Error("No pude interpretar los datos de batería de Windows."); }
   return { ok: true, message: "Batería: " + (b.EstimatedChargeRemaining ?? "desconocido") + "%\nEstado: " + (b.Status || "no disponible") + "\nTiempo estimado: " + (b.EstimatedRunTime && b.EstimatedRunTime < 71582788 ? b.EstimatedRunTime + " minutos" : "no disponible") };
 });
-ipcMain.handle("qbit:network-info", async () => {
+qbitIpc.handle("qbit:network-info", async () => {
   const raw = await runWindowsCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
     "Get-NetIPConfiguration | Where-Object {$_.NetAdapter.Status -eq 'Up'} | Select-Object InterfaceAlias,@{N='IPv4';E={$_.IPv4Address.IPAddress -join ', '}},@{N='Gateway';E={$_.IPv4DefaultGateway.NextHop -join ', '}} | ConvertTo-Json -Compress"], 9000);
   if (!raw) return { ok: true, message: "Windows no informó conexiones de red activas." };
@@ -1147,7 +1168,7 @@ ipcMain.handle("qbit:network-info", async () => {
   if (!Array.isArray(rows)) rows = [rows];
   return { ok: true, message: "Conexiones activas:\n" + rows.map(x => "• " + (x.InterfaceAlias || "Adaptador") + " · IP: " + (x.IPv4 || "sin IPv4") + " · Puerta de enlace: " + (x.Gateway || "no disponible")).join("\n") };
 });
-ipcMain.handle("qbit:media-control", async (_event, action) => {
+qbitIpc.handle("qbit:media-control", async (_event, action) => {
   const keys = { play_pause: 0xB3, next: 0xB0, previous: 0xB1, stop: 0xB2 };
   const key = keys[String(action || "")];
   if (!key) throw new Error("Acción multimedia no permitida.");
@@ -1182,14 +1203,14 @@ async function qbitWorkspaceCheckExisting(target) {
   if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("La ruta real sale de la carpeta del proyecto.");
   return stat;
 }
-ipcMain.handle("qbit:workspace-open-folder", async event => {
+qbitIpc.handle("qbit:workspace-open-folder", async event => {
   if (!mainWindow || event.sender!==mainWindow.webContents) throw new Error("Solicitud no autorizada.");
   const pick=await dialog.showOpenDialog(mainWindow,{title:"Abrir proyecto en QBIT Workspace",properties:["openDirectory"]});
   if(pick.canceled||!pick.filePaths?.[0])return{ok:false,cancelled:true};
   qbitWorkspaceRoot=await fs.promises.realpath(pick.filePaths[0]);
   return{ok:true,name:path.basename(qbitWorkspaceRoot),path:qbitWorkspaceRoot};
 });
-ipcMain.handle("qbit:workspace-list", async (event, relativePath="") => {
+qbitIpc.handle("qbit:workspace-list", async (event, relativePath="") => {
   qbitWorkspaceAssertSender(event);
   const dir=qbitWorkspaceResolve(relativePath,true),stat=await qbitWorkspaceCheckExisting(dir);
   if(!stat.isDirectory())throw new Error("La ubicación seleccionada no es una carpeta.");
@@ -1209,7 +1230,7 @@ ipcMain.handle("qbit:workspace-list", async (event, relativePath="") => {
   entries.sort((a,b)=>a.type===b.type?a.name.localeCompare(b.name):a.type==="directory"?-1:1);
   return{ok:true,entries,relativePath:String(relativePath||""),projectName:path.basename(qbitWorkspaceRoot)};
 });
-ipcMain.handle("qbit:workspace-read", async (event, relativePath) => {
+qbitIpc.handle("qbit:workspace-read", async (event, relativePath) => {
   qbitWorkspaceAssertSender(event);
   const target=qbitWorkspaceResolve(relativePath),stat=await qbitWorkspaceCheckExisting(target);
   if(!stat.isFile())throw new Error("Solo se pueden abrir archivos.");
@@ -1223,7 +1244,7 @@ ipcMain.handle("qbit:workspace-read", async (event, relativePath) => {
   const mime=({pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp",svg:"image/svg+xml",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"})[ext]||"application/octet-stream";
   return{ok:true,name:path.basename(target),path:String(relativePath),ext,size:stat.size,content,base64:content===null?buffer.toString("base64"):null,mime};
 });
-ipcMain.handle("qbit:workspace-write", async (event, relativePath, value, binary=false) => {
+qbitIpc.handle("qbit:workspace-write", async (event, relativePath, value, binary=false) => {
   qbitWorkspaceAssertSender(event);
   const target=qbitWorkspaceResolve(relativePath),stat=await qbitWorkspaceCheckExisting(target);
   if(!stat.isFile())throw new Error("El destino no es un archivo.");
@@ -1247,7 +1268,7 @@ async function qbitWorkspaceCheckParent(target) {
     if(relative.startsWith("..")||path.isAbsolute(relative))throw new Error("La carpeta de destino sale del proyecto.");
   }
 }
-ipcMain.handle("qbit:workspace-create-file", async (event, relativePath, content="") => {
+qbitIpc.handle("qbit:workspace-create-file", async (event, relativePath, content="") => {
   qbitWorkspaceAssertSender(event);
   const target=qbitWorkspaceResolve(relativePath);
   if(typeof content!=="string"||content.length>200000)throw new Error("El contenido inicial es demasiado grande.");
@@ -1256,7 +1277,7 @@ ipcMain.handle("qbit:workspace-create-file", async (event, relativePath, content
   catch(error){if(error.code==="EEXIST")throw new Error("Ya existe un archivo con ese nombre.");throw error;}
   return{ok:true};
 });
-ipcMain.handle("qbit:workspace-create-folder", async (event, relativePath) => {
+qbitIpc.handle("qbit:workspace-create-folder", async (event, relativePath) => {
   qbitWorkspaceAssertSender(event);
   const target=qbitWorkspaceResolve(relativePath);
   await qbitWorkspaceCheckParent(target);
@@ -1275,12 +1296,12 @@ function resolveKnownUserPath(baseName, relativePath) {
   if (!target.startsWith(base + path.sep)) throw new Error("La ruta sale de la carpeta permitida.");
   return target;
 }
-ipcMain.handle("qbit:create-folder", async (_event, base, relativePath) => {
+qbitIpc.handle("qbit:create-folder", async (_event, base, relativePath) => {
   const target = resolveKnownUserPath(base, relativePath);
   await fs.promises.mkdir(target, { recursive: true });
   return { ok: true, message: "Carpeta creada: " + path.basename(target) + "." };
 });
-ipcMain.handle("qbit:create-file", async (_event, base, relativePath, content) => {
+qbitIpc.handle("qbit:create-file", async (_event, base, relativePath, content) => {
   const target = resolveKnownUserPath(base, relativePath);
   if (typeof content !== "string" || content.length > 20000) throw new Error("El contenido debe ser texto de hasta 20.000 caracteres.");
   await fs.promises.mkdir(path.dirname(target), { recursive: true });
@@ -1288,12 +1309,12 @@ ipcMain.handle("qbit:create-file", async (_event, base, relativePath, content) =
   catch (error) { if (error.code === "EEXIST") throw new Error("Ya existe un archivo con ese nombre. No lo sobrescribí."); throw error; }
   return { ok: true, message: "Archivo creado: " + path.basename(target) + "." };
 });
-ipcMain.handle("qbit:search-files", async (_event, query) => {
+qbitIpc.handle("qbit:search-files", async (_event, query) => {
   if (typeof query !== "string" || !query.trim() || query.length > 100) throw new Error("Escribí un nombre para buscar.");
   const matches = await findLocalMatches(query.trim());
   return { ok: true, matches: matches.filter(x => x.kind === "file").slice(0, 12).map(x => ({ name: x.name, folder: path.basename(path.dirname(x.path)) })) };
 });
-ipcMain.handle("qbit:display-info", async () => {
+qbitIpc.handle("qbit:display-info", async () => {
   const primary = screen.getPrimaryDisplay().id;
   const displays = screen.getAllDisplays().map((d, i) => ({ index: i + 1, width: d.size.width, height: d.size.height, scale: d.scaleFactor, primary: d.id === primary }));
   return { ok: true, message: "Pantallas detectadas:\n" + displays.map(d => "• Pantalla " + d.index + (d.primary ? " (principal)" : "") + ": " + d.width + " × " + d.height + " · escala " + d.scale + "×").join("\n") };
@@ -1316,7 +1337,7 @@ async function applyBrightness(target) {
   if (fallback === "ok") return "powerplan";
   return wmi.trim().startsWith("failed:") ? wmi.trim() : "unsupported";
 }
-ipcMain.handle("qbit:brightness-info", async () => {
+qbitIpc.handle("qbit:brightness-info", async () => {
   const raw = await runWindowsCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
     "$m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1; if($null -eq $m){'unsupported'}else{[string]$m.CurrentBrightness}"], 8000).catch(() => "");
   if (/^\d{1,3}$/.test(raw.trim())) return { ok: true, supported: true, level: Number(raw.trim()), message: "El brillo actual está al " + Number(raw.trim()) + "%." };
@@ -1324,7 +1345,7 @@ ipcMain.handle("qbit:brightness-info", async () => {
   if (fallback !== null) return { ok: true, supported: true, level: fallback, source: "powerplan", message: "El nivel configurado en el plan de energía es " + fallback + "%. Puede no coincidir con el brillo físico actual." };
   return { ok: false, supported: false, message: "Windows no ofrece un control de brillo compatible mediante WMI ni mediante el plan de energía. Puede ser una limitación del controlador o de la pantalla." };
 });
-ipcMain.handle("qbit:brightness-set", async (_event, level) => {
+qbitIpc.handle("qbit:brightness-set", async (_event, level) => {
   const target = Number(level);
   if (!Number.isInteger(target) || target < 0 || target > 100) throw new Error("El brillo tiene que ser un número entero entre 0 y 100.");
   const method = await applyBrightness(target);
@@ -1332,7 +1353,7 @@ ipcMain.handle("qbit:brightness-set", async (_event, level) => {
   if (method.startsWith("failed:")) throw new Error("Windows no pudo aplicar el brillo. Código: " + method);
   return { ok: true, message: "Brillo establecido al " + target + "%." + (method === "powerplan" ? " Se aplicó mediante el plan de energía." : "") };
 });
-ipcMain.handle("qbit:brightness-adjust", async (_event, delta) => {
+qbitIpc.handle("qbit:brightness-adjust", async (_event, delta) => {
   const step = Number(delta);
   if (![10, -10].includes(step)) throw new Error("Ajuste de brillo no permitido.");
   let raw = await runWindowsCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
@@ -1347,7 +1368,7 @@ ipcMain.handle("qbit:brightness-adjust", async (_event, delta) => {
 });
 
 const qbitManageFiles = createFileOperations({ fs, path, app, dialog, shell, spawn });
-ipcMain.handle("qbit:manage-files", async (event, action, args = {}) => {
+qbitIpc.handle("qbit:manage-files", async (event, action, args = {}) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud de administración de archivos no autorizada.");
   if (typeof action !== "string" || action.length > 40) throw new Error("La operación de archivos no es válida.");
   return qbitManageFiles(action, args && typeof args === "object" ? args : {});
@@ -1356,13 +1377,13 @@ ipcMain.handle("qbit:manage-files", async (event, action, args = {}) => {
 const qbitTimers=new Map();
 function qbitPowerShellQuote(v){return "'"+String(v).replace(/'/g,"''")+"'";}
 async function findArtifactFile(query){if(typeof query!=="string"||!query.trim()||query.length>100)throw new Error("Indicá el nombre del archivo.");const a=(await findLocalMatches(query.trim())).filter(x=>x.kind==="file");if(!a.length)throw new Error("No encontré ese archivo en tus carpetas habituales.");if(a.length>1&&a[0].score===a[1].score)throw new Error("Encontré varios archivos parecidos. Indicá un nombre más exacto.");return a[0];}
-ipcMain.handle("qbit:empty-recycle-bin",async()=>{await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Clear-RecycleBin -Force -ErrorAction Stop"],20000);return{ok:true,message:"La Papelera de reciclaje quedó vacía."};});
-ipcMain.handle("qbit:get-processes",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 ProcessName,Id,@{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}} | ConvertTo-Json -Compress"],10000);let a=JSON.parse(raw||"[]");if(!Array.isArray(a))a=[a];return{ok:true,message:"Procesos activos (hasta 15):\n"+a.map(x=>"• "+x.ProcessName+" · PID "+x.Id+" · RAM "+x.RAM_MB+" MB").join("\n")};});
-ipcMain.handle("qbit:cpu-usage",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average"],8000);const n=Number(raw);if(!Number.isFinite(n))throw new Error("No pude medir el uso del procesador.");return{ok:true,message:"Uso del procesador (muestra de Windows): "+n.toFixed(0)+"%."};});
-ipcMain.handle("qbit:ram-usage",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","$o=Get-CimInstance Win32_OperatingSystem;$t=[math]::Round($o.TotalVisibleMemorySize/1MB,2);$f=[math]::Round($o.FreePhysicalMemory/1MB,2);@{total=$t;free=$f;used=[math]::Round($t-$f,2);percent=[math]::Round((($t-$f)/$t)*100,1)}|ConvertTo-Json -Compress"],8000);const x=JSON.parse(raw);return{ok:true,message:"RAM: "+x.used+" GB usados de "+x.total+" GB ("+x.percent+"%). Libres: "+x.free+" GB."};});
-ipcMain.handle("qbit:disk-usage",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,@{N='TotalGB';E={[math]::Round($_.Size/1GB,1)}},@{N='FreeGB';E={[math]::Round($_.FreeSpace/1GB,1)}} | ConvertTo-Json -Compress"],9000);let a=JSON.parse(raw||"[]");if(!Array.isArray(a))a=[a];return{ok:true,message:"Espacio en discos:\n"+a.map(x=>"• "+x.DeviceID+" · "+(x.TotalGB-x.FreeGB).toFixed(1)+" GB usados de "+x.TotalGB+" GB · "+x.FreeGB+" GB libres").join("\n")};});
-ipcMain.handle("qbit:night-light-settings",async()=>{await shell.openExternal("ms-settings:nightlight");return{ok:true,message:"Abrí la configuración de Luz nocturna. Activala o desactivala desde ese panel; Windows no ofrece un interruptor universal compatible para automatizarlo desde QBIT."};});
-ipcMain.handle("qbit:toggle-wifi",async(_e,action)=>{
+qbitIpc.handle("qbit:empty-recycle-bin",async()=>{await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Clear-RecycleBin -Force -ErrorAction Stop"],20000);return{ok:true,message:"La Papelera de reciclaje quedó vacía."};});
+qbitIpc.handle("qbit:get-processes",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 ProcessName,Id,@{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}} | ConvertTo-Json -Compress"],10000);let a=JSON.parse(raw||"[]");if(!Array.isArray(a))a=[a];return{ok:true,message:"Procesos activos (hasta 15):\n"+a.map(x=>"• "+x.ProcessName+" · PID "+x.Id+" · RAM "+x.RAM_MB+" MB").join("\n")};});
+qbitIpc.handle("qbit:cpu-usage",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average"],8000);const n=Number(raw);if(!Number.isFinite(n))throw new Error("No pude medir el uso del procesador.");return{ok:true,message:"Uso del procesador (muestra de Windows): "+n.toFixed(0)+"%."};});
+qbitIpc.handle("qbit:ram-usage",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","$o=Get-CimInstance Win32_OperatingSystem;$t=[math]::Round($o.TotalVisibleMemorySize/1MB,2);$f=[math]::Round($o.FreePhysicalMemory/1MB,2);@{total=$t;free=$f;used=[math]::Round($t-$f,2);percent=[math]::Round((($t-$f)/$t)*100,1)}|ConvertTo-Json -Compress"],8000);const x=JSON.parse(raw);return{ok:true,message:"RAM: "+x.used+" GB usados de "+x.total+" GB ("+x.percent+"%). Libres: "+x.free+" GB."};});
+qbitIpc.handle("qbit:disk-usage",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,@{N='TotalGB';E={[math]::Round($_.Size/1GB,1)}},@{N='FreeGB';E={[math]::Round($_.FreeSpace/1GB,1)}} | ConvertTo-Json -Compress"],9000);let a=JSON.parse(raw||"[]");if(!Array.isArray(a))a=[a];return{ok:true,message:"Espacio en discos:\n"+a.map(x=>"• "+x.DeviceID+" · "+(x.TotalGB-x.FreeGB).toFixed(1)+" GB usados de "+x.TotalGB+" GB · "+x.FreeGB+" GB libres").join("\n")};});
+qbitIpc.handle("qbit:night-light-settings",async()=>{await shell.openExternal("ms-settings:nightlight");return{ok:true,message:"Abrí la configuración de Luz nocturna. Activala o desactivala desde ese panel; Windows no ofrece un interruptor universal compatible para automatizarlo desde QBIT."};});
+qbitIpc.handle("qbit:toggle-wifi",async(_e,action)=>{
   const value=String(action??"").trim().toLocaleLowerCase("es");
   const onValues=new Set(["on","activar","activá","activa","encender","encendé","prender","prendé","habilitar","habilitá","enable","enabled","true","1","sí","si"]);
   const offValues=new Set(["off","desactivar","desactivá","desactiva","apagar","apagá","disable","disabled","false","0","no"]);
@@ -1376,20 +1397,20 @@ ipcMain.handle("qbit:toggle-wifi",async(_e,action)=>{
   if(r!=="ok")throw new Error("Windows no confirmó el cambio del Wi-Fi.");
   return{ok:true,message:on?"Wi-Fi activado.":"Wi-Fi desactivado."};
 });
-ipcMain.handle("qbit:minimize-all",async()=>{await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","(New-Object -ComObject Shell.Application).MinimizeAll()"],7000);return{ok:true,message:"Minimicé todas las ventanas."};});
-ipcMain.handle("qbit:restore-all",async()=>{await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","(New-Object -ComObject Shell.Application).UndoMinimizeAll()"],7000);return{ok:true,message:"Restauré las ventanas minimizadas."};});
+qbitIpc.handle("qbit:minimize-all",async()=>{await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","(New-Object -ComObject Shell.Application).MinimizeAll()"],7000);return{ok:true,message:"Minimicé todas las ventanas."};});
+qbitIpc.handle("qbit:restore-all",async()=>{await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","(New-Object -ComObject Shell.Application).UndoMinimizeAll()"],7000);return{ok:true,message:"Restauré las ventanas minimizadas."};});
 function validateProcessQuery(q){if(typeof q!=="string"||!q.trim()||q.length>80||!/^[\p{L}\p{N} ._-]+$/u.test(q.trim()))throw new Error("Indicá un nombre de aplicación válido.");return q.trim();}
-ipcMain.handle("qbit:focus-app",async(_e,q)=>{const n=validateProcessQuery(q),s="$p=Get-Process | Where-Object {$_.MainWindowHandle -ne 0 -and ($_.ProcessName -like "+qbitPowerShellQuote("*"+n+"*")+")} | Select-Object -First 1;if($null -eq $p){'missing';exit};$w=New-Object -ComObject WScript.Shell;if($w.AppActivate([int]$p.Id)){'ok'}else{'failed'}";const r=(await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command",s],8000)).trim();if(r==="missing")throw new Error("No encontré una ventana abierta que coincida con "+n+".");if(r!=="ok")throw new Error("Windows no pudo activar esa ventana.");return{ok:true,message:"Puse "+n+" en primer plano."};});
-ipcMain.handle("qbit:close-window",async(_e,q)=>{const n=validateProcessQuery(q),s="$p=Get-Process | Where-Object {$_.MainWindowHandle -ne 0 -and ($_.ProcessName -like "+qbitPowerShellQuote("*"+n+"*")+")} | Select-Object -First 1;if($null -eq $p){'missing';exit};if($p.CloseMainWindow()){'sent'}else{'failed'}";const r=(await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command",s],8000)).trim();if(r==="missing")throw new Error("No encontré una ventana abierta que coincida con "+n+".");if(r!=="sent")throw new Error("La aplicación no aceptó la solicitud de cierre.");return{ok:true,message:"Envié la solicitud de cierre a "+n+". Si tiene cambios sin guardar, la aplicación puede pedirte confirmación."};});
-ipcMain.handle("qbit:open-file-location",async(_e,q)=>{const x=await findArtifactFile(q);shell.showItemInFolder(x.path);return{ok:true,message:"Mostrando "+x.name+" en su carpeta."};});
-ipcMain.handle("qbit:file-info",async(_e,q)=>{const x=await findArtifactFile(q),s=await fs.promises.stat(x.path);return{ok:true,message:"Archivo: "+x.name+"\nUbicación: "+path.dirname(x.path)+"\nTamaño: "+(s.size/1024).toFixed(1)+" KB\nModificado: "+s.mtime.toLocaleString("es-AR")};});
-ipcMain.handle("qbit:zip-file",async(_e,q)=>{const x=await findArtifactFile(q),dest=x.path+".zip";if(fs.existsSync(dest))throw new Error("Ya existe "+path.basename(dest)+". No lo sobrescribí.");await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Compress-Archive -LiteralPath "+qbitPowerShellQuote(x.path)+" -DestinationPath "+qbitPowerShellQuote(dest)+" -ErrorAction Stop"],20000);return{ok:true,message:"Creé el archivo ZIP: "+dest};});
-ipcMain.handle("qbit:unzip-file",async(_e,q)=>{const x=await findArtifactFile(q);if(path.extname(x.path).toLowerCase()!==".zip")throw new Error("El archivo elegido no tiene extensión .zip.");const dest=path.join(path.dirname(x.path),path.basename(x.path,path.extname(x.path)));if(fs.existsSync(dest))throw new Error("Ya existe la carpeta de destino. No mezclé ni sobrescribí archivos.");await fs.promises.mkdir(dest,{recursive:false});try{await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Expand-Archive -LiteralPath "+qbitPowerShellQuote(x.path)+" -DestinationPath "+qbitPowerShellQuote(dest)+" -ErrorAction Stop"],30000);}catch(e){await fs.promises.rm(dest,{recursive:true,force:true}).catch(()=>{});throw e;}return{ok:true,message:"Extraje el ZIP en "+dest};});
-ipcMain.handle("qbit:read-text-file",async(_e,q)=>{const x=await findArtifactFile(q),ext=path.extname(x.path).toLowerCase();if(![".txt",".md",".csv",".json",".log",".ini"].includes(ext))throw new Error("Por seguridad solo puedo leer TXT, MD, CSV, JSON, LOG e INI.");const st=await fs.promises.stat(x.path);if(st.size>30000)throw new Error("El archivo supera los 30 KB permitidos.");const content=await fs.promises.readFile(x.path,"utf8");return{ok:true,message:"Contenido de "+x.name+":\n"+content};});
-ipcMain.handle("qbit:show-notification",async(_e,title,message)=>{const t=String(title||"QBIT").slice(0,80),b=String(message||"").slice(0,240);if(!b.trim())throw new Error("La notificación necesita un mensaje.");new Notification({title:t,body:b}).show();return{ok:true,message:"Notificación mostrada."};});
-ipcMain.handle("qbit:set-timer",async(_e,seconds,label)=>{const d=Number(seconds);if(!Number.isInteger(d)||d<1||d>86400)throw new Error("El temporizador debe durar entre 1 y 86400 segundos.");const id="default",title=String(label||"Temporizador").slice(0,80),prev=qbitTimers.get(id);if(prev)clearTimeout(prev);const timer=setTimeout(()=>{qbitTimers.delete(id);new Notification({title:"QBIT · "+title,body:"¡Terminó el temporizador!"}).show();},d*1000);qbitTimers.set(id,timer);return{ok:true,message:"Temporizador iniciado: "+title+" ("+d+" segundos)."};});
-ipcMain.handle("qbit:cancel-timer",async(_e,id)=>{const key=String(id||"default"),timer=qbitTimers.get(key);if(!timer)return{ok:true,message:"No había un temporizador activo con ese ID."};clearTimeout(timer);qbitTimers.delete(key);return{ok:true,message:"Temporizador cancelado."};});
-ipcMain.handle("qbit:tts-voices", async event => {
+qbitIpc.handle("qbit:focus-app",async(_e,q)=>{const n=validateProcessQuery(q),s="$p=Get-Process | Where-Object {$_.MainWindowHandle -ne 0 -and ($_.ProcessName -like "+qbitPowerShellQuote("*"+n+"*")+")} | Select-Object -First 1;if($null -eq $p){'missing';exit};$w=New-Object -ComObject WScript.Shell;if($w.AppActivate([int]$p.Id)){'ok'}else{'failed'}";const r=(await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command",s],8000)).trim();if(r==="missing")throw new Error("No encontré una ventana abierta que coincida con "+n+".");if(r!=="ok")throw new Error("Windows no pudo activar esa ventana.");return{ok:true,message:"Puse "+n+" en primer plano."};});
+qbitIpc.handle("qbit:close-window",async(_e,q)=>{const n=validateProcessQuery(q),s="$p=Get-Process | Where-Object {$_.MainWindowHandle -ne 0 -and ($_.ProcessName -like "+qbitPowerShellQuote("*"+n+"*")+")} | Select-Object -First 1;if($null -eq $p){'missing';exit};if($p.CloseMainWindow()){'sent'}else{'failed'}";const r=(await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command",s],8000)).trim();if(r==="missing")throw new Error("No encontré una ventana abierta que coincida con "+n+".");if(r!=="sent")throw new Error("La aplicación no aceptó la solicitud de cierre.");return{ok:true,message:"Envié la solicitud de cierre a "+n+". Si tiene cambios sin guardar, la aplicación puede pedirte confirmación."};});
+qbitIpc.handle("qbit:open-file-location",async(_e,q)=>{const x=await findArtifactFile(q);shell.showItemInFolder(x.path);return{ok:true,message:"Mostrando "+x.name+" en su carpeta."};});
+qbitIpc.handle("qbit:file-info",async(_e,q)=>{const x=await findArtifactFile(q),s=await fs.promises.stat(x.path);return{ok:true,message:"Archivo: "+x.name+"\nUbicación: "+path.dirname(x.path)+"\nTamaño: "+(s.size/1024).toFixed(1)+" KB\nModificado: "+s.mtime.toLocaleString("es-AR")};});
+qbitIpc.handle("qbit:zip-file",async(_e,q)=>{const x=await findArtifactFile(q),dest=x.path+".zip";if(fs.existsSync(dest))throw new Error("Ya existe "+path.basename(dest)+". No lo sobrescribí.");await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Compress-Archive -LiteralPath "+qbitPowerShellQuote(x.path)+" -DestinationPath "+qbitPowerShellQuote(dest)+" -ErrorAction Stop"],20000);return{ok:true,message:"Creé el archivo ZIP: "+dest};});
+qbitIpc.handle("qbit:unzip-file",async(_e,q)=>{const x=await findArtifactFile(q);if(path.extname(x.path).toLowerCase()!==".zip")throw new Error("El archivo elegido no tiene extensión .zip.");const dest=path.join(path.dirname(x.path),path.basename(x.path,path.extname(x.path)));if(fs.existsSync(dest))throw new Error("Ya existe la carpeta de destino. No mezclé ni sobrescribí archivos.");await fs.promises.mkdir(dest,{recursive:false});try{await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Expand-Archive -LiteralPath "+qbitPowerShellQuote(x.path)+" -DestinationPath "+qbitPowerShellQuote(dest)+" -ErrorAction Stop"],30000);}catch(e){await fs.promises.rm(dest,{recursive:true,force:true}).catch(()=>{});throw e;}return{ok:true,message:"Extraje el ZIP en "+dest};});
+qbitIpc.handle("qbit:read-text-file",async(_e,q)=>{const x=await findArtifactFile(q),ext=path.extname(x.path).toLowerCase();if(![".txt",".md",".csv",".json",".log",".ini"].includes(ext))throw new Error("Por seguridad solo puedo leer TXT, MD, CSV, JSON, LOG e INI.");const st=await fs.promises.stat(x.path);if(st.size>30000)throw new Error("El archivo supera los 30 KB permitidos.");const content=await fs.promises.readFile(x.path,"utf8");return{ok:true,message:"Contenido de "+x.name+":\n"+content};});
+qbitIpc.handle("qbit:show-notification",async(_e,title,message)=>{const t=String(title||"QBIT").slice(0,80),b=String(message||"").slice(0,240);if(!b.trim())throw new Error("La notificación necesita un mensaje.");new Notification({title:t,body:b}).show();return{ok:true,message:"Notificación mostrada."};});
+qbitIpc.handle("qbit:set-timer",async(_e,seconds,label)=>{const d=Number(seconds);if(!Number.isInteger(d)||d<1||d>86400)throw new Error("El temporizador debe durar entre 1 y 86400 segundos.");const id="default",title=String(label||"Temporizador").slice(0,80),prev=qbitTimers.get(id);if(prev)clearTimeout(prev);const timer=setTimeout(()=>{qbitTimers.delete(id);new Notification({title:"QBIT · "+title,body:"¡Terminó el temporizador!"}).show();},d*1000);qbitTimers.set(id,timer);return{ok:true,message:"Temporizador iniciado: "+title+" ("+d+" segundos)."};});
+qbitIpc.handle("qbit:cancel-timer",async(_e,id)=>{const key=String(id||"default"),timer=qbitTimers.get(key);if(!timer)return{ok:true,message:"No había un temporizador activo con ese ID."};clearTimeout(timer);qbitTimers.delete(key);return{ok:true,message:"Temporizador cancelado."};});
+qbitIpc.handle("qbit:tts-voices", async event => {
   if (!isQbitTtsSender(event.sender)) throw new Error("No autorizado.");
   const script = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Speech -ErrorAction Stop; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $items=@($s.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { [pscustomobject]@{ name=$_.VoiceInfo.Name; culture=$_.VoiceInfo.Culture.Name; id=$_.VoiceInfo.Id } }); ConvertTo-Json -InputObject $items -Compress -Depth 4 } finally { $s.Dispose() }";
   const raw = await runWindowsCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-Command", script], 15000);
@@ -1397,7 +1418,7 @@ ipcMain.handle("qbit:tts-voices", async event => {
   if (!Array.isArray(voices)) voices = [voices];
   return voices.filter(v => v && typeof v.name === "string" && typeof v.id === "string");
 });
-ipcMain.handle("qbit:tts-speak", async (event, text, voiceId) => {
+qbitIpc.handle("qbit:tts-speak", async (event, text, voiceId) => {
   if (!isQbitTtsSender(event.sender)) throw new Error("No autorizado.");
   const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 3500);
   const id = String(voiceId || "").slice(0, 500);
@@ -1415,21 +1436,21 @@ ipcMain.handle("qbit:tts-speak", async (event, text, voiceId) => {
   });
   return { ok: true };
 });
-ipcMain.handle("qbit:tts-stop", event => {
+qbitIpc.handle("qbit:tts-stop", event => {
   if (!isQbitTtsSender(event.sender)) throw new Error("No autorizado.");
   stopQbitTts(event.sender.id);
   return { ok: true };
 });
-ipcMain.handle("qbit:audio-devices",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_SoundDevice | Select-Object Name,Status | ConvertTo-Json -Compress"],8000);let a=JSON.parse(raw||"[]");if(!Array.isArray(a))a=[a];return{ok:true,message:a.length?"Dispositivos de audio detectados:\n"+a.map(x=>"• "+x.Name+" · "+(x.Status||"estado no disponible")).join("\n"):"Windows no informó dispositivos de audio."};});
+qbitIpc.handle("qbit:audio-devices",async()=>{const raw=await runWindowsCommand("powershell.exe",["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_SoundDevice | Select-Object Name,Status | ConvertTo-Json -Compress"],8000);let a=JSON.parse(raw||"[]");if(!Array.isArray(a))a=[a];return{ok:true,message:a.length?"Dispositivos de audio detectados:\n"+a.map(x=>"• "+x.Name+" · "+(x.Status||"estado no disponible")).join("\n"):"Windows no informó dispositivos de audio."};});
 
-ipcMain.handle("qbit:clipboard-write", async (_event, value) => {
+qbitIpc.handle("qbit:clipboard-write", async (_event, value) => {
   if (typeof value !== "string" || !value.length || value.length > 20000) throw new Error("El texto debe tener entre 1 y 20.000 caracteres.");
   // En Electron 45 el portapapeles es asíncrono.
   await clipboard.writeText(value);
   return { ok: true, message: "Texto copiado al portapapeles." };
 });
 
-ipcMain.handle("qbit:automation", async (_event, taskName) => {
+qbitIpc.handle("qbit:automation", async (_event, taskName) => {
   if (taskName !== "study") throw new Error("Automatización desconocida.");
   for (const file of ["calc.exe", "notepad.exe"]) { const child = spawn(file, [], { detached: true, stdio: "ignore", shell: false }); child.on("error", () => {}); child.unref(); }
   const error = await shell.openPath(app.getPath("documents"));

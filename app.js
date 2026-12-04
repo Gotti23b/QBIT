@@ -25,7 +25,11 @@
   };
   const db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: authStorage } });
   const $ = id => document.getElementById(id);
-  const QBIT_VERSION = "1.6.62";
+  // Las confirmaciones pueden llegar con la ventana oculta (pedidos de la mascota o de otro
+  // dispositivo): antes de preguntar se muestra la ventana, si no el pedido queda esperando a ciegas.
+  function revealForPrompt(){if(document.visibilityState!=="visible")window.qbitPC?.showWindow?.()?.catch?.(()=>{});}
+  function confirmVisible(message){revealForPrompt();return window.confirm(message);}
+  const QBIT_VERSION = "1.6.67";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
   let emailVerified = false;
   const automaticVerificationAttempts = new Set();
@@ -190,7 +194,7 @@
       return {ok:true,message:"Son las "+new Intl.DateTimeFormat("es-AR",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(now)+". Hoy es "+new Intl.DateTimeFormat("es-AR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(now)+"."};
     }
     if(name==="automation"){
-      if(!args.__allowed&&!window.confirm("Agent quiere preparar el entorno de estudio: abrir Calculadora, Bloc de notas y Documentos. ¿Continuar?"))return {ok:true,message:"Cancelaste la automatización. No se realizaron cambios."};
+      if(!args.__allowed&&!confirmVisible("Agent quiere preparar el entorno de estudio: abrir Calculadora, Bloc de notas y Documentos. ¿Continuar?"))return {ok:true,message:"Cancelaste la automatización. No se realizaron cambios."};
       return await pc.runAutomation("study");
     }
     if(name==="open_settings")return await pc.openSettings(String(args.page||"system"));
@@ -347,6 +351,7 @@
   function setAlwaysAllow(name,on){const set=loadAlwaysAllow();on?set.add(name):set.delete(name);saveAlwaysAllow(set);}
   // Ventana propia con tres opciones (window.confirm solo tiene Aceptar/Cancelar).
   function askPermission(name,detail){
+    revealForPrompt();
     return new Promise(resolve=>{
       const overlay=node("div","qbit-modal-overlay");const box=node("div","qbit-modal card");
       box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");
@@ -1056,7 +1061,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
         bubble("QBIT","Esa función necesita la aplicación de escritorio de QBIT instalada en Windows. La versión web no puede controlar programas, carpetas ni el volumen. 💻","bot");
         return;
       }
-      if(desktopRequest.type==="automation"&&!window.confirm("QBIT va a abrir Calculadora, Bloc de notas y Documentos. ¿Querés continuar?")){
+      if(desktopRequest.type==="automation"&&!confirmVisible("QBIT va a abrir Calculadora, Bloc de notas y Documentos. ¿Querés continuar?")){
         bubble("QBIT","Automatización cancelada. 👍","bot");
         return;
       }
@@ -1330,7 +1335,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     remoteHostSessionId=sessionId;
     try{
       await window.qbitPC?.showWindow?.();
-      if(!window.confirm("Un dispositivo de tu cuenta QBIT quiere ver la pantalla de este equipo.\n\nVas a elegir qué pantalla compartir en el selector de Windows. ¿Autorizar?")){
+      if(!confirmVisible("Un dispositivo de tu cuenta QBIT quiere ver la pantalla de este equipo.\n\nVas a elegir qué pantalla compartir en el selector de Windows. ¿Autorizar?")){
         await remoteSend(channel,"qbit_remote_reject",{sessionId,reason:"Conexión rechazada en Windows."});
         remoteHostSessionId=null;return;
       }
@@ -1626,7 +1631,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     try{
       const supportedCommands=CLOUD_COMMANDS_BY_PLATFORM[cloudPlatform()];
       if(!supportedCommands?.has(c.command))throw new Error("La acción "+c.command+" no está habilitada para este dispositivo.");
-      if(c.payload?.skip_confirmation!==true&&!window.confirm("QBIT solicita una acción en este dispositivo: "+c.command+". ¿La permitís?")){
+      if(c.payload?.skip_confirmation!==true&&!confirmVisible("QBIT solicita una acción en este dispositivo: "+c.command+". ¿La permitís?")){
         await db.from("qbit_device_commands").update({status:"cancelled",completed_at:new Date().toISOString()}).eq("id",c.id);return;
       }
       let result;
@@ -1919,7 +1924,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
   async function deleteCloudDevice(device){
     if(!user||!device?.id)return;
     const label=device.name||"este dispositivo";
-    if(!window.confirm("¿Borrar "+label+" de tus dispositivos vinculados?\n\nSe eliminará también su historial de acciones. Si vuelve a conectarse a QBIT, aparecerá nuevamente."))return;
+    if(!confirmVisible("¿Borrar "+label+" de tus dispositivos vinculados?\n\nSe eliminará también su historial de acciones. Si vuelve a conectarse a QBIT, aparecerá nuevamente."))return;
     try{
       const commands=await db.from("qbit_device_commands").delete().eq("device_id",device.id).eq("user_id",user.id);
       if(commands.error)throw commands.error;
@@ -2069,7 +2074,7 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     const confirmationMessage=platform==="android"
       ?"¿Enviar a este dispositivo la acción: "+cloudCommandLabel(command)+"?\n\nAl confirmarla acá, QBIT Android la ejecutará en segundo plano."
       :"¿Enviar a este dispositivo la acción: "+cloudCommandLabel(command)+"?\n\nEl equipo también pedirá confirmación antes de ejecutarla.";
-    if(!skipConfirmation&&!window.confirm(confirmationMessage))return;
+    if(!skipConfirmation&&!confirmVisible(confirmationMessage))return;
     const safeArgs=args&&typeof args==="object"&&!Array.isArray(args)?args:{};
     const {error}=await db.from("qbit_device_commands").insert({user_id:user.id,device_id:deviceId,command,payload:{...safeArgs,skip_confirmation:platform==="android"?true:skipConfirmation}});
     if(error){alert("No se pudo enviar: "+error.message);return;}

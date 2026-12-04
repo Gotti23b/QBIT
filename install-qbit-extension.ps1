@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $source = Split-Path -Parent $MyInvocation.MyCommand.Path
 $install = Join-Path $env:LOCALAPPDATA "QBIT Extension"
 $extensionTarget = Join-Path $install "browser-extension"
