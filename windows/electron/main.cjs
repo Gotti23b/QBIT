@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, screen, dia
 const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { createQbitBrowser } = require("qbit-browser/src/index.cjs");
@@ -372,7 +372,35 @@ async function askBrowserAI(message){
  throw new Error("No hay una pestaña de IA lista en QBIT Browser ni una extensión conectada. Abrí ChatGPT, Gemini, Claude, DeepSeek o Qwen y esperá a que termine de cargar.");
 }
 qbitIpc.handle("qbit:browser-action",async(e,p={})=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.executeAction(p);});
-qbitIpc.handle("qbit:browser-open",async(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");await qbitBrowser.open(typeof url==="string"?url:"");return{ok:true};});
+// QBIT Browser instalado como app aparte (repo Gotti23b/QBIT-Browser): si está, QBIT abre ese en
+// lugar del navegador de adentro. Su instalador lo registra en Windows como navegador.
+let standaloneBrowserCache={at:0,path:null};
+function findStandaloneBrowser(){
+  if(process.platform!=="win32")return Promise.resolve(null);
+  if(Date.now()-standaloneBrowserCache.at<30000)return Promise.resolve(standaloneBrowserCache.path);
+  const key="\\Software\\Clients\\StartMenuInternet\\QBIT Browser\\shell\\open\\command";
+  const query=hive=>new Promise(resolve=>execFile("reg",["query",hive+key,"/ve"],{windowsHide:true},(error,stdout)=>{
+    const m=!error&&String(stdout).match(/REG_SZ\s+"?([^"\r\n]+?\.exe)"?/i);
+    resolve(m&&fs.existsSync(m[1])?m[1]:null);
+  }));
+  return query("HKCU").then(found=>found||query("HKLM")).then(found=>{standaloneBrowserCache={at:Date.now(),path:found};return found;});
+}
+// Abre una dirección (o una ventana) en QBIT Browser: la app aparte si está instalada, si no el de QBIT.
+async function openInBrowser(url){
+  const exe=await findStandaloneBrowser();
+  if(exe){
+    try{
+      await new Promise((resolve,reject)=>{const child=spawn(exe,url?["--single-argument",url]:[],{detached:true,stdio:"ignore",windowsHide:false});child.once("error",reject);child.once("spawn",()=>{child.unref();resolve();});});
+      return{ok:true,app:"standalone"};
+    }catch{standaloneBrowserCache={at:0,path:null};}
+  }
+  await qbitBrowser.open(url||"");
+  return{ok:true,app:"embedded"};
+}
+qbitIpc.handle("qbit:browser-open",async(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return openInBrowser(typeof url==="string"?url:"");});
+// El agente de IA (browser_control) maneja el navegador de QBIT: la app aparte no acepta control remoto.
+qbitIpc.handle("qbit:browser-open-embedded",async(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");await qbitBrowser.open(typeof url==="string"?url:"");return{ok:true,app:"embedded"};});
+qbitIpc.handle("qbit:browser-target",async e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");standaloneBrowserCache.at=0;return{standalone:!!(await findStandaloneBrowser())};});
 qbitIpc.handle("qbit:browser-ai-control",async(e,task)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.aiControl(task,askBrowserAI);});
 
 // Captura de pantalla para Remote Desktop. Nunca se concede automáticamente:
@@ -1349,7 +1377,7 @@ qbitIpc.handle("qbit:workspace-run", async (event, relativePath) => {
   if (!stat.isFile()) throw new Error("Solo se pueden ejecutar archivos.");
   const ext = path.extname(target).slice(1).toLowerCase();
   if (ext === "html" || ext === "htm") {
-    await qbitBrowser.open(require("node:url").pathToFileURL(target).href);
+    await openInBrowser(require("node:url").pathToFileURL(target).href);
     return { ok: true, opened: "browser", message: "Abrí " + path.basename(target) + " en QBIT Browser." };
   }
   const runners = qbitWorkspaceRunners(target);

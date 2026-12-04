@@ -166,7 +166,7 @@
   async function executeDesktopArtifact(name,args={}){
     const pc=window.qbitPC;
     if(!pc?.isDesktop)throw new Error("Este Artifact solo está disponible en QBIT Desktop para Windows.");
-    if(name==="browser_control"){await pc.openQbitBrowser("qbit://home");return await pc.browserAction(args);}
+    if(name==="browser_control"){await (pc.openEmbeddedBrowser||pc.openQbitBrowser)("qbit://home");return await pc.browserAction(args);}
     if(name==="open_anything"){
       const query=String(args.query||"").trim();
       if(!query)throw new Error("Necesito el nombre de la aplicación o archivo.");
@@ -1333,7 +1333,11 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
   $("connectorFolder")?.addEventListener("click",async()=>{try{await window.qbitPC.openExtensionFolder();connectorNotice("Carpeta abierta. Cargá browser-extension como única extensión sin empaquetar.");}catch(e){connectorNotice(e?.message||"No pude abrir la carpeta de extensiones.",true);}});
   $("connectorChrome")?.addEventListener("click",async()=>{try{const result=await window.qbitPC.openChromeExtensions();await refreshConnectorStatus();connectorNotice(result?.message||"Navegador iniciado con QBIT Extension.");}catch(e){connectorNotice(e?.message||"No pude iniciar el navegador con las extensiones.",true);}});
   function browserPageNotice(message,error=false){const el=$("browserPageStatus");if(el){el.textContent=message;el.className=error?"notice error":"notice";}}
-  async function openBrowserAt(url){if(!window.qbitPC?.isDesktop){browserPageNotice("QBIT Browser está disponible en QBIT Desktop para Windows.",true);return;}try{await window.qbitPC.openQbitBrowser(url);browserPageNotice("QBIT Browser está abierto. Podés seguir navegando desde su barra de direcciones.");}catch(e){browserPageNotice(e?.message||"No se pudo abrir QBIT Browser.",true);}}
+  async function openBrowserAt(url){if(!window.qbitPC?.isDesktop){browserPageNotice("QBIT Browser está disponible en QBIT Desktop para Windows.",true);return;}try{const r=await window.qbitPC.openQbitBrowser(url);browserPageNotice(r?.app==="standalone"?"Abierto en QBIT Browser (la app instalada).":"QBIT Browser está abierto. Podés seguir navegando desde su barra de direcciones.");}catch(e){browserPageNotice(e?.message||"No se pudo abrir QBIT Browser.",true);}}
+  // Muestra con qué se abre el navegador: la app QBIT Browser instalada o el navegador de QBIT.
+  async function refreshBrowserTarget(){if(!window.qbitPC?.browserTarget)return;try{const t=await window.qbitPC.browserTarget();const sub=$("browserTargetText");if(sub)sub.textContent=t.standalone?"Detectamos QBIT Browser instalado: los vínculos y este botón lo abren a él, con tus favoritos y sesiones de esa app.":"Se abre el navegador de QBIT. Si instalás la app QBIT Browser, QBIT la va a usar automáticamente.";const tag=$("browserTargetTag");if(tag)tag.textContent=t.standalone?"QBIT Browser · app instalada":"QBIT Browser · dentro de QBIT";}catch{}}
+  document.querySelector('[data-tab="browserView"]')?.addEventListener("click",()=>void refreshBrowserTarget());
+  if(window.qbitPC?.isDesktop)void refreshBrowserTarget();
   $("browserOpenHome")?.addEventListener("click",()=>void openBrowserAt("https://chatgpt.com/"));
   document.querySelectorAll("[data-browser-url]").forEach(button=>button.addEventListener("click",()=>void openBrowserAt(button.dataset.browserUrl)));
   window.qbitPC?.onConnectorState?.(renderConnectorState);

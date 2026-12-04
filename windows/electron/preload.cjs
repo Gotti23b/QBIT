@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld("qbitPC", Object.freeze({
   openExtensionFolder: () => invoke("qbit:connector-open-folder"),
   openChromeExtensions: () => invoke("qbit:connector-open-chrome"),
   openQbitBrowser: url => invoke("qbit:browser-open", url),
+  openEmbeddedBrowser: url => invoke("qbit:browser-open-embedded", url),
+  browserTarget: () => invoke("qbit:browser-target"),
   browserAction: args => invoke("qbit:browser-action", args || {}),
   askBrowserAI: message => invoke("qbit:connector-ask", String(message).slice(0,12000)),
   onWebArtifactRequest: callback => { if (typeof callback === "function") ipcRenderer.on("qbit:web-artifact-request", (_event, payload) => callback(payload)); },
