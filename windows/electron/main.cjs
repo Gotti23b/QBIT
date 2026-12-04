@@ -1235,8 +1235,8 @@ qbitIpc.handle("qbit:workspace-read", async (event, relativePath) => {
   const target=qbitWorkspaceResolve(relativePath),stat=await qbitWorkspaceCheckExisting(target);
   if(!stat.isFile())throw new Error("Solo se pueden abrir archivos.");
   if(stat.size>20*1024*1024)throw new Error("El archivo supera el límite de lectura de 20 MB.");
-  const buffer=await fs.promises.readFile(target),ext=path.extname(target).slice(1).toLowerCase();
-  const textExt=new Set(["txt","md","markdown","csv","tsv","json","jsonc","log","ini","conf","env","html","htm","css","scss","less","js","cjs","mjs","ts","tsx","jsx","py","ps1","bat","cmd","xml","yml","yaml","sql","java","c","cpp","h","hpp","sh","toml","rs","go","php","rb","swift","kt","gradle","properties","gitignore","dockerfile"]);
+  const buffer=await fs.promises.readFile(target),ext=(path.extname(target).slice(1)||path.basename(target).replace(/^\./,"")).toLowerCase();
+  const textExt=new Set(["txt","md","markdown","csv","tsv","json","jsonc","log","ini","conf","env","html","htm","css","scss","less","js","cjs","mjs","ts","tsx","jsx","py","ps1","bat","cmd","xml","yml","yaml","sql","java","c","cpp","h","hpp","sh","toml","rs","go","php","rb","swift","kt","gradle","properties","gitignore","dockerfile","cs","cc","cxx","hh","mts","cts","lua","pl","pm","bash","zsh","vue","svelte","dart","r","scala","clj","ex","exs","erl","hs","ml","fs","vb","asm","makefile","editorconfig","gitattributes","npmrc","prettierrc","eslintrc","babelrc","lock","tex","rst","adoc","graphql","gql","proto","tf","hcl","nix","cmake","cfg","svg"]);
   let content=null;
   if(textExt.has(ext)){
     try{content=new TextDecoder("utf-8",{fatal:true}).decode(buffer);}catch{content=null;}
@@ -1284,6 +1284,129 @@ qbitIpc.handle("qbit:workspace-create-folder", async (event, relativePath) => {
   await fs.promises.mkdir(target,{recursive:false});
   return{ok:true};
 });
+
+// Renombrar y eliminar (a la Papelera) el archivo abierto del Workspace.
+qbitIpc.handle("qbit:workspace-rename", async (event, relativePath, newName) => {
+  qbitWorkspaceAssertSender(event);
+  const name = String(newName || "").trim();
+  if (!name || name.length > 200 || /[\\/:*?"<>|]/.test(name) || name === "." || name === "..") throw new Error("El nombre nuevo no es válido.");
+  const source = qbitWorkspaceResolve(relativePath);
+  await qbitWorkspaceCheckExisting(source);
+  const target = path.join(path.dirname(source), name);
+  qbitWorkspaceResolve(path.relative(qbitWorkspaceRoot, target).split(path.sep).join("/"));
+  if (await fs.promises.lstat(target).then(() => true, () => false)) throw new Error("Ya existe un archivo o carpeta con ese nombre.");
+  await fs.promises.rename(source, target);
+  return { ok: true, path: path.relative(qbitWorkspaceRoot, target).split(path.sep).join("/") };
+});
+qbitIpc.handle("qbit:workspace-delete", async (event, relativePath) => {
+  qbitWorkspaceAssertSender(event);
+  const target = qbitWorkspaceResolve(relativePath);
+  await qbitWorkspaceCheckExisting(target);
+  await shell.trashItem(target);
+  return { ok: true };
+});
+
+// ── Workspace: ejecutar el archivo abierto ──────────────────────────────
+// Lo pide la persona con el botón "Ejecutar" (nunca la IA). Corre con la carpeta del archivo como
+// directorio de trabajo, transmite la salida al Workspace y se puede detener o escribirle (stdin).
+let qbitWorkspaceRun = null;
+const QBIT_RUN_OUTPUT_LIMIT = 2 * 1024 * 1024;
+function qbitWorkspaceRunners(file) {
+  const ext = path.extname(file).slice(1).toLowerCase();
+  const nodeRunner = { label: "Node.js (incluido en QBIT)", command: process.execPath, args: [file], env: { ELECTRON_RUN_AS_NODE: "1" } };
+  const win = process.platform === "win32";
+  const table = {
+    js: [nodeRunner], cjs: [nodeRunner], mjs: [nodeRunner], ts: [nodeRunner], mts: [nodeRunner], cts: [nodeRunner],
+    py: win ? [{ label: "Python", command: "py", args: ["-3", "-u", file] }, { label: "Python", command: "python", args: ["-u", file] }]
+            : [{ label: "Python", command: "python3", args: ["-u", file] }, { label: "Python", command: "python", args: ["-u", file] }],
+    ps1: [{ label: "PowerShell", command: "powershell.exe", args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; & " + qbitPowerShellQuote(file)] }],
+    bat: win ? [{ label: "Símbolo del sistema", command: "cmd.exe", args: ["/d", "/s", "/c", "\"chcp 65001 >nul && call \"" + file + "\"\""], verbatim: true }] : [],
+    cmd: win ? [{ label: "Símbolo del sistema", command: "cmd.exe", args: ["/d", "/s", "/c", "\"chcp 65001 >nul && call \"" + file + "\"\""], verbatim: true }] : [],
+    sh: [{ label: "Bash", command: "bash", args: [file] }],
+    go: [{ label: "Go", command: "go", args: ["run", file] }],
+    java: [{ label: "Java", command: "java", args: [file] }],
+    rb: [{ label: "Ruby", command: "ruby", args: [file] }],
+    php: [{ label: "PHP", command: "php", args: [file] }],
+    lua: [{ label: "Lua", command: "lua", args: [file] }],
+    pl: [{ label: "Perl", command: "perl", args: [file] }]
+  };
+  return table[ext] || null;
+}
+function qbitSendRun(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
+function qbitStopRun(run) {
+  if (!run || run.done) return;
+  run.stopped = true;
+  try {
+    if (process.platform === "win32") spawn("taskkill", ["/pid", String(run.child.pid), "/t", "/f"], { windowsHide: true }).on("error", () => {});
+    else run.child.kill("SIGTERM");
+  } catch {}
+}
+qbitIpc.handle("qbit:workspace-run", async (event, relativePath) => {
+  qbitWorkspaceAssertSender(event);
+  const target = qbitWorkspaceResolve(relativePath), stat = await qbitWorkspaceCheckExisting(target);
+  if (!stat.isFile()) throw new Error("Solo se pueden ejecutar archivos.");
+  const ext = path.extname(target).slice(1).toLowerCase();
+  if (ext === "html" || ext === "htm") {
+    await qbitBrowser.open(require("node:url").pathToFileURL(target).href);
+    return { ok: true, opened: "browser", message: "Abrí " + path.basename(target) + " en QBIT Browser." };
+  }
+  const runners = qbitWorkspaceRunners(target);
+  if (!runners || !runners.length) throw new Error("QBIT todavía no sabe ejecutar archivos ." + (ext || "sin extensión") + ". Se pueden ejecutar: JavaScript, TypeScript, Python, PowerShell, BAT/CMD, Bash, Go, Java, Ruby, PHP, Lua, Perl y páginas HTML.");
+  if (qbitWorkspaceRun && !qbitWorkspaceRun.done) throw new Error("Ya hay un programa en ejecución. Detenelo antes de ejecutar otro.");
+  const runId = crypto.randomUUID();
+  const startChild = index => new Promise((resolve, reject) => {
+    const runner = runners[index];
+    const child = spawn(runner.command, runner.args, {
+      cwd: path.dirname(target),
+      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", FORCE_COLOR: "0", NO_COLOR: "1", ...(runner.env || {}) },
+      windowsHide: true,
+      windowsVerbatimArguments: !!runner.verbatim
+    });
+    child.once("spawn", () => resolve({ child, runner }));
+    child.once("error", error => {
+      if (error.code === "ENOENT" && index + 1 < runners.length) startChild(index + 1).then(resolve, reject);
+      else if (error.code === "ENOENT") reject(new Error(runner.label + " no está instalado en esta PC (no encontré \"" + runner.command + "\"). Instalalo y volvé a intentar."));
+      else reject(error);
+    });
+  });
+  const { child, runner } = await startChild(0);
+  const run = { id: runId, child, started: Date.now(), bytes: 0, done: false, stopped: false, truncated: false };
+  qbitWorkspaceRun = run;
+  const forward = stream => chunk => {
+    if (run.truncated) return;
+    run.bytes += chunk.length;
+    if (run.bytes > QBIT_RUN_OUTPUT_LIMIT) {
+      run.truncated = true;
+      qbitSendRun("qbit:workspace-run-output", { runId, stream: "system", text: "\n[QBIT] La salida superó 2 MB: se dejó de mostrar (el programa sigue).\n" });
+      return;
+    }
+    qbitSendRun("qbit:workspace-run-output", { runId, stream, text: chunk.toString("utf8") });
+  };
+  child.stdout.on("data", forward("stdout"));
+  child.stderr.on("data", forward("stderr"));
+  child.stdin.on("error", () => {});
+  child.on("close", (code, signal) => {
+    run.done = true;
+    qbitSendRun("qbit:workspace-run-exit", { runId, code, signal, stopped: run.stopped, ms: Date.now() - run.started });
+  });
+  child.on("error", error => qbitSendRun("qbit:workspace-run-output", { runId, stream: "system", text: "\n[QBIT] " + error.message + "\n" }));
+  return { ok: true, runId, runner: runner.label, cwd: path.relative(qbitWorkspaceRoot, path.dirname(target)) || "." };
+});
+qbitIpc.handle("qbit:workspace-run-stop", event => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud no autorizada.");
+  qbitStopRun(qbitWorkspaceRun);
+  return { ok: true };
+});
+qbitIpc.handle("qbit:workspace-run-input", (event, text) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error("Solicitud no autorizada.");
+  const run = qbitWorkspaceRun;
+  if (!run || run.done) throw new Error("No hay ningún programa en ejecución.");
+  run.child.stdin.write(String(text ?? "").slice(0, 20000) + "\n");
+  return { ok: true };
+});
+app.on("before-quit", () => qbitStopRun(qbitWorkspaceRun));
 
 function resolveKnownUserPath(baseName, relativePath) {
   const baseKey = String(baseName || "").toLowerCase();

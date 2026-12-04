@@ -103,7 +103,7 @@
 
 ## QBIT Workspace
 
-Open the independent **Workspace** tab to browse a project folder, edit source files, inspect PDF and image previews, work with spreadsheet/document/presentation content, and request AI-proposed changes. AI edits are shown for review and are never saved automatically.
+Open the independent **Workspace** tab to browse a project folder, edit source files, inspect PDF and image previews, work with spreadsheet/document/presentation content, and request AI-proposed changes. AI edits are shown for review and are never saved automatically. Code files get syntax highlighting for 25+ languages and a **Run** button: QBIT Desktop runs JavaScript/TypeScript (bundled Node.js), Python, PowerShell, batch and more with a live console; QBIT Web runs JavaScript and HTML in an isolated frame. See [docs/workspace.md](docs/workspace.md).
 
 ## AI provider connection
 

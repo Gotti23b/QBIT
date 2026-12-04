@@ -25,6 +25,7 @@
 <script src="markdown.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/codemirror.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/theme/material-darker.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/dialog/dialog.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/codemirror.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/meta.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/javascript/javascript.min.js" defer></script>
@@ -32,6 +33,31 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/css/css.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/python/python.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/markdown/markdown.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/htmlmixed/htmlmixed.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/clike/clike.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/go/go.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/rust/rust.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/php/php.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/ruby/ruby.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/swift/swift.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/sql/sql.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/yaml/yaml.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/shell/shell.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/powershell/powershell.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/jsx/jsx.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/lua/lua.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/perl/perl.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/toml/toml.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/mode/properties/properties.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/edit/matchbrackets.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/edit/closebrackets.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/edit/closetag.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/comment/comment.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/selection/active-line.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/search/searchcursor.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/search/search.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/dialog/dialog.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.20/addon/search/jump-to-line.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
@@ -400,6 +426,9 @@
       <button id="wsNewFile" type="button" disabled>＋ Nuevo archivo</button>
       <button id="wsNewFolder" type="button" disabled>Nueva carpeta</button>
       <button id="wsSave" type="button" disabled>Guardar</button>
+      <button id="wsRename" type="button" disabled title="Renombrar el archivo abierto">Renombrar</button>
+      <button id="wsDelete" type="button" disabled title="Eliminar el archivo abierto">Eliminar</button>
+      <button id="wsRun" class="ws-run-button" type="button" disabled title="Ejecutar el archivo abierto (F5 o Ctrl+Enter)">▶ Ejecutar</button>
       <button id="wsPreviewToggle" type="button" disabled>Vista previa</button>
       <button id="wsAskAI" type="button" disabled>✦ Consultar IA</button>
     </div>
@@ -417,6 +446,12 @@
       <div id="wsEditorHost" class="ws-editor-host"><div class="ws-welcome"><img src="qbit-icon.svg" alt=""><h3>Un espacio para crear</h3><p>Abrí un proyecto o creá un archivo. QBIT puede trabajar sobre el contenido cuando se lo pidas.</p><div class="ws-welcome-chips"><span>Código</span><span>Documentos</span><span>Planillas</span><span>Presentaciones</span><span>PDF</span></div></div></div>
       <div id="wsPreviewHost" class="ws-preview-host hidden"></div>
       <div class="ws-editor-footer"><span id="wsEditorMode">Editor listo</span><span id="wsEditorCount">0 caracteres</span></div>
+      <div id="wsConsole" class="ws-console hidden" aria-label="Consola de ejecución">
+        <div class="ws-console-head"><strong>CONSOLA</strong><span id="wsConsoleStatus" class="ws-console-status">Lista</span><div class="ws-console-actions"><button id="wsRunStop" type="button" disabled>■ Detener</button><button id="wsConsoleClear" type="button">Limpiar</button><button id="wsConsoleClose" type="button" aria-label="Cerrar consola" title="Cerrar consola">✕</button></div></div>
+        <pre id="wsConsoleOutput" class="ws-console-output" aria-live="polite"></pre>
+        <div id="wsConsoleFrameHost" class="ws-console-frame hidden"></div>
+        <form id="wsConsoleInputForm" class="ws-console-input"><input id="wsConsoleInput" autocomplete="off" spellcheck="false" placeholder="Entrada para el programa (Enter para enviar)" disabled><button type="submit" disabled>Enviar</button></form>
+      </div>
     </section>
     <aside class="ws-ai-pane">
       <div class="ws-pane-title"><span>ASISTENTE DEL PROYECTO</span><span class="ws-ai-dot"></span></div>
