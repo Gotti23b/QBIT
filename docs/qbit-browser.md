@@ -1,4 +1,4 @@
-# QBIT Browser (v1.6.64)
+# QBIT Browser (v1.6.66)
 
 Navegador integrado de QBIT Desktop, reconstruido desde cero. Vive en `windows/electron/browser/`
 y se conecta con el resto de QBIT solo a través de `main.cjs` (abrir el navegador, acciones del
@@ -79,6 +79,15 @@ agente y consultas de IA).
   en JavaScript y en las solicitudes internas (íconos de sitios). Si no coinciden, Google lo toma
   como un navegador incorporado o automatizado.
 - En Electron 45 el portapapeles es asíncrono: se adaptaron sus usos en QBIT.
+
+**Inicio de sesión de Google (v1.6.66)**
+- Con 1.6.64 y 1.6.65 Google seguía rechazando el acceso: Google bloquea a las apps Electron que ocultan que
+  lo son. Ahora, solo en `accounts.google.com` y `accounts.youtube.com`, QBIT Browser se presenta
+  como Chromium + `Electron/x` (sin el nombre de la app), en los encabezados y en JavaScript. En el
+  resto de los sitios sigue el agente de Chromium sin "Electron".
+- Cubre dirección escrita, enlaces, redirecciones (de ida y de vuelta), solicitudes de la página y
+  ventanas emergentes de "Acceder con Google" (conservan `window.opener`).
+- Prueba: `npm run test:signin` (redirige `accounts.google.com` a un servidor local; 11 pruebas).
 
 ## Datos
 

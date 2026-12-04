@@ -5,7 +5,7 @@
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const electron = require("electron");
-const harness = path.join(__dirname, "harness.cjs");
+const harness = path.join(__dirname, process.argv.includes("--signin") ? "google-signin.cjs" : "harness.cjs");
 // Importante: se ejecuta CON el sandbox de Chromium (como en Windows). Sin sandbox, Electron no
 // inyecta las APIs chrome.* en los service workers de las extensiones MV3.
 // En Linux no hay que ejecutarlo como root (usá un usuario normal).

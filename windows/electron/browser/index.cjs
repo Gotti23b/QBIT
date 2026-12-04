@@ -100,10 +100,21 @@ class QbitBrowser extends EventEmitter {
     this.configuredSessions.add(ses);
     // Las páginas internas (qbit://) se sirven desde los archivos de la aplicación.
     ses.protocol.handle("qbit", request => this.serveInternal(request));
-    // Agente de usuario igual al de Chrome: algunos sitios (Google, por ejemplo) bloquean "Electron".
-    const ua = ses.getUserAgent().replace(/\sElectron\/\S+/i, "").replace(/\s(qbit-desktop|QBIT)\/\S+/gi, "");
+    // Agente de usuario: el de Chromium sin "Electron" para los sitios en general (algunos bloquean
+    // Electron), pero en las páginas de inicio de sesión de Google se usa el original, con
+    // "Electron": Google rechaza a los navegadores que ocultan que son Electron (ver tab.cjs).
+    const original = ses.getUserAgent();
+    const ua = original.replace(/\sElectron\/\S+/i, "").replace(/\s(qbit-desktop|QBIT)\/\S+/gi, "");
     ses.setUserAgent(ua, "es-AR,es,en-US,en");
     this.userAgent = ua;
+    // Para Google: el de Chromium con "Electron/x" (sin el nombre de la app).
+    if (!this.signinUserAgent) this.signinUserAgent = ua.replace(/\sSafari\//, ` Electron/${process.versions.electron} Safari/`);
+    // Encabezado en todas las solicitudes a esas páginas (incluidas las ventanas emergentes de
+    // "Acceder con Google", cuya primera carga la arranca Chromium antes de crear la pestaña).
+    const signinUA = this.signinUserAgent;
+    ses.webRequest.onBeforeSendHeaders({ urls: ["https://accounts.google.com/*", "https://accounts.youtube.com/*"] }, (details, callback) => {
+      callback({ requestHeaders: { ...details.requestHeaders, "User-Agent": signinUA } });
+    });
     // Las solicitudes internas de Chromium (por ejemplo, los íconos de los sitios) usan el agente
     // de usuario general de la aplicación: también se quita "Electron" para que sea coherente.
     if (/\sElectron\//i.test(app.userAgentFallback)) app.userAgentFallback = app.userAgentFallback.replace(/\sElectron\/\S+/i, "").replace(/\s(qbit-desktop|QBIT)\/\S+/gi, "");
@@ -421,7 +432,7 @@ class QbitBrowser extends EventEmitter {
           const f = parseFeatures(details.features);
           targetWin = this.createWindow({ private: win.private, popup: isPopup, blank: true, bounds: isPopup ? { width: (f.width || 520) + 16, height: (f.height || 640) + 110, x: f.left, y: f.top } : null });
         }
-        const tab = targetWin.createTab({ webContents: options.webContents, webPreferences: options.webPreferences, active: disposition !== "background-tab", opener: targetWin === win ? opener : null, load: false });
+        const tab = targetWin.createTab({ url, webContents: options.webContents, webPreferences: options.webPreferences, active: disposition !== "background-tab", opener: targetWin === win ? opener : null, load: false });
         return tab.webContents;
       }
     };

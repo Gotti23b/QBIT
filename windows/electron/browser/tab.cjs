@@ -54,6 +54,13 @@ const NET_ERRORS = {
 
 let nextOrdinal = 1;
 
+// Páginas de inicio de sesión de Google: ahí QBIT Browser se identifica como Electron.
+const SIGNIN_HOSTS = new Set(["accounts.google.com", "accounts.youtube.com"]);
+function isSigninUrl(raw) {
+  const url = U.parseUrl(raw);
+  return !!url && url.protocol === "https:" && SIGNIN_HOSTS.has(url.hostname.toLowerCase());
+}
+
 class Tab extends EventEmitter {
   /**
    * @param {object} opts
@@ -90,7 +97,10 @@ class Tab extends EventEmitter {
     this.webContents.setBackgroundThrottling(false);
     // El mismo agente de usuario en los encabezados HTTP y en JavaScript (sin "Electron"):
     // si no coinciden, sitios como Google lo toman como un navegador inseguro o automatizado.
-    if (browser.userAgent) this.webContents.setUserAgent(browser.userAgent);
+    this.applyUserAgent(opts.initialUrl || "");
+    // Ventana emergente de "Acceder con Google": Chromium arranca la primera carga con el agente
+    // de la página que la abrió; si en la página quedó el otro, se recarga una vez (conserva opener).
+    this.checkSigninUA = !!opts.webContents && isSigninUrl(opts.initialUrl || "");
     this.attachEvents();
   }
 
@@ -172,8 +182,14 @@ class Tab extends EventEmitter {
 
     wc.setWindowOpenHandler(details => b.handleWindowOpen(this, details));
 
-    wc.on("will-navigate", event => this.guardNavigation(event, event.url, event.isMainFrame !== false, true));
-    wc.on("will-redirect", event => this.guardNavigation(event, event.url, event.isMainFrame !== false, false));
+    wc.on("will-navigate", event => {
+      this.guardNavigation(event, event.url, event.isMainFrame !== false, true);
+      this.enterSignin(event);
+    });
+    wc.on("will-redirect", event => {
+      this.guardNavigation(event, event.url, event.isMainFrame !== false, false);
+      this.enterSignin(event);
+    });
     wc.on("will-frame-navigate", event => {
       if (event.isMainFrame === false && event.url && /^(qbit|file|chrome-extension):/i.test(event.url)) {
         // Un sitio web no puede incrustar páginas internas ni archivos locales.
@@ -193,6 +209,17 @@ class Tab extends EventEmitter {
     wc.on("did-stop-loading", () => { this.pendingUrl = null; this.changed("loading"); });
     wc.on("did-navigate", (_event, url, httpResponseCode) => {
       this.crashed = false;
+      if (!isSigninUrl(url)) this.applyUserAgent(url); // salida del inicio de sesión de Google
+      else if (this.checkSigninUA) {
+        this.checkSigninUA = false;
+        wc.executeJavaScript("navigator.userAgent").then(jsUA => {
+          if (jsUA !== b.signinUserAgent && !wc.isDestroyed()) {
+            // reload() conservaría el agente de la primera carga: se vuelve a cargar con el correcto.
+            wc.setUserAgent(b.signinUserAgent);
+            wc.loadURL(url, { userAgent: b.signinUserAgent }).then(() => { if (!wc.isDestroyed() && wc.navigationHistory.canGoBack()) wc.navigationHistory.removeEntryAtIndex(0); }).catch(() => {});
+          }
+        }).catch(() => {});
+      }
       // Cuando falla una carga, Electron también avisa did-navigate (para la página de error):
       // en ese caso se conserva el error. El error se limpia al empezar otra navegación.
       if (this.error && this.error.url === url) { this.changed("navigate"); return; }
@@ -262,6 +289,28 @@ class Tab extends EventEmitter {
     wc.on("destroyed", () => { this.destroyed = true; this.emit("destroyed"); });
   }
 
+  /** Agente de usuario según el sitio al que se va a navegar. */
+  applyUserAgent(url) {
+    const b = this.browser;
+    const wanted = isSigninUrl(url) ? b.signinUserAgent : b.userAgent;
+    if (!wanted || this.webContents.isDestroyed() || this.webContents.getUserAgent() === wanted) return false;
+    this.webContents.setUserAgent(wanted);
+    return true;
+  }
+
+  /**
+   * Al entrar a la página de inicio de sesión de Google (enlace, botón o redirección), la carga se
+   * repite con el agente de usuario de Electron. Al salir no se interrumpe nada (podría ser un
+   * formulario POST de vuelta al sitio): el agente limpio se vuelve a poner al confirmar la página.
+   */
+  enterSignin(event) {
+    if (event.defaultPrevented || event.isMainFrame === false || !isSigninUrl(event.url)) return;
+    if (this.webContents.getUserAgent() === this.browser.signinUserAgent) return;
+    event.preventDefault();
+    const target = event.url;
+    setImmediate(() => { if (!this.destroyed) void this.loadURL(target); });
+  }
+
   guardNavigation(event, url, isMainFrame, isUserNavigation) {
     if (!isMainFrame) return;
     const b = this.browser;
@@ -321,7 +370,8 @@ class Tab extends EventEmitter {
     if (this.destroyed || this.webContents.isDestroyed()) return Promise.resolve();
     this.pendingUrl = url;
     this.error = null;
-    return this.webContents.loadURL(url).catch(error => {
+    this.applyUserAgent(url);
+    return this.webContents.loadURL(url, { userAgent: this.webContents.getUserAgent() }).catch(error => {
       // Los errores de red ya los muestra did-fail-load; ERR_ABORTED ocurre cuando se navega a otra página.
       if (error?.code !== "ERR_ABORTED" && error?.errno !== -3) console.warn("[QBIT Browser] Navegación fallida:", url, error?.code || error?.message || error);
     });

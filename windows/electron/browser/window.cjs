@@ -121,7 +121,8 @@ class BrowserWindowController {
       webContents,
       webPreferences,
       pinned,
-      openerTabId: opener?.id || null
+      openerTabId: opener?.id || null,
+      initialUrl: url || ""
     });
     this.insertTab(tab, index, opener);
     this.browser.registerTab(tab);
