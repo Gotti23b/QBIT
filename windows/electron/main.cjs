@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { parseWebStoreExtensionId, downloadWebStoreExtension } = require("./chrome-webstore.cjs");
+const { createQbitBrowser } = require("./browser/index.cjs");
 const { createFileOperations } = require("./file-operations.cjs");
 const { createSpotifyIntegration } = require("./spotify.cjs");
 const WebSocket = require("ws");
@@ -13,18 +13,15 @@ let autoUpdater = null;
 try { ({ autoUpdater } = require("electron-updater")); } catch { autoUpdater = null; }
 
 // Declarar el esquema antes de app.whenReady() permite que Chromium lo trate como seguro.
-protocol.registerSchemesAsPrivileged([{ scheme: "qbit", privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: "qbit", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+// Segundo plano: ninguna ventana de QBIT (chat, mascota, navegador) se pausa al
+// minimizarse, quedar tapada o perder el foco. Así el chat y el conector siguen activos.
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-background-timer-throttling");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
 let mainWindow;
-let qbitBrowserWindow=null,qbitBrowserView=null,qbitBrowserReady=false,qbitBrowserAiSource=null;
-let qbitBrowserPrivatePartition=null,qbitBrowserDownloadSeq=0;
-const qbitBrowserDownloadSessions=new Set();
-const qbitBrowserDownloads=[];
-const qbitBrowserAiPending=new Map();
-const qbitBrowserConfiguredSessions=new Set();
-const qbitBrowserPermissionsByPartition=new Map();
-const qbitBrowserActiveCaptures=new Set();
-let qbitBrowserDisplayPickerBusy=false;
 let petWindow;
 let petCursorWindow = null;
 let petCursorHideTimer = null;
@@ -55,7 +52,15 @@ function sendPetSettings() {
 }
 
 
-function connectorConnected(){return !!connectorSocket&&connectorSocket.readyState===WebSocket.OPEN;}
+const connectorSockets=new Set();
+function connectorConnected(){return [...connectorSockets].some(s=>s.readyState===WebSocket.OPEN);}
+// Para enviar consultas de IA se prefiere la extensión del navegador externo (Chrome/Edge):
+// las pestañas de IA de QBIT Browser ya se atienden directamente. Si no hay otra, se usa la integrada.
+function pickConnectorSocket(){
+  const open=[...connectorSockets].filter(s=>s.readyState===WebSocket.OPEN&&s.qbitRole==="qbit-extension");
+  const integrated=qbitBrowser.integratedExtensionId();
+  return open.reverse().find(s=>s.qbitExtensionId!==integrated)||open[0]||null;
+}
 function notifyConnectorState(){
   if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send("qbit:connector-state",{running:!!connectorServer,connected:connectorConnected()});
 }
@@ -81,8 +86,10 @@ function startConnectorServer(){
         try{msg=JSON.parse(String(raw));}catch{return;}
         if(msg.type==="hello"){
           if(msg.role!=="qbit-extension"&&msg.role!=="desktop-ai"){socket.close(1008,"Se requiere QBIT Extension unificada");return;}
-          if(connectorSocket&&connectorSocket!==socket&&connectorSocket.readyState===WebSocket.OPEN)connectorSocket.close(1000,"Se conectó QBIT Extension");
+          // Se aceptan varias extensiones a la vez (no se desconectan entre sí).
           socket.qbitRole="qbit-extension";
+          socket.qbitExtensionId=String(request.headers.origin||"").replace("chrome-extension://","");
+          connectorSockets.add(socket);
           connectorSocket=socket;
           socket.send(JSON.stringify({type:"hello_ack",role:"qbit-extension"}));
           const bundled=bundledExtensionVersion();
@@ -117,9 +124,10 @@ function startConnectorServer(){
         }
       });
       socket.on("close",()=>{
+        connectorSockets.delete(socket);
         if(connectorSocket===socket){
-          connectorSocket=null;
-          for(const [id,p] of connectorPending){clearTimeout(p.timer);p.reject(new Error("QBIT Extension se desconectó."));connectorPending.delete(id);}
+          connectorSocket=pickConnectorSocket();
+          if(!connectorSocket)for(const [id,p] of connectorPending){clearTimeout(p.timer);p.reject(new Error("QBIT Extension se desconectó."));connectorPending.delete(id);}
         }
         for(const [id,p] of webArtifactPending){
           if(p.socket===socket){clearTimeout(p.timer);webArtifactPending.delete(id);}
@@ -133,7 +141,8 @@ function startConnectorServer(){
 function stopConnectorServer(){
   for(const [id,p] of connectorPending){clearTimeout(p.timer);p.reject(new Error("El conector se desconectó."));connectorPending.delete(id);}
   for(const [id,p] of webArtifactPending){clearTimeout(p.timer);webArtifactPending.delete(id);}
-  if(connectorSocket){try{connectorSocket.close(1000,"Desconectado desde QBIT");}catch{}}
+  for(const socket of connectorSockets){try{socket.close(1000,"Desconectado desde QBIT");}catch{}}
+  connectorSockets.clear();
   connectorSocket=null;
   if(connectorServer){try{connectorServer.close();}catch{}connectorServer=null;}
   notifyConnectorState();
@@ -312,8 +321,6 @@ function getAppRoot() {
   return candidates.find(candidate => fs.existsSync(path.join(candidate, "index.html"))) || candidates[0];
 }
 
-const QBIT_BROWSER_HOME="qbit://home/",QBIT_BROWSER_TOOLBAR_HEIGHT=138,QBIT_BROWSER_PARTITION="persist:qbit-browser";
-let qbitBrowserChromeHeight=QBIT_BROWSER_TOOLBAR_HEIGHT;
 const QBIT_CLASSROOM_SCOPES=["openid","email","profile","https://www.googleapis.com/auth/classroom.courses.readonly","https://www.googleapis.com/auth/classroom.coursework.me.readonly","https://www.googleapis.com/auth/classroom.student-submissions.me.readonly"];
 function qbitGoogleClientId(){try{return String(JSON.parse(fs.readFileSync(path.join(app.getPath("userData"),"google-oauth.json"),"utf8")).clientId||"").trim();}catch{return String(process.env.QBIT_GOOGLE_OAUTH_CLIENT_ID||"").trim();}}
 async function qbitClassroomConnect(){
@@ -325,690 +332,27 @@ async function qbitClassroomConnect(){
  const resultPromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{server.close();reject(new Error("Se agotó el tiempo de autorización de Google."));},180000);server.on("request",async(req,res)=>{const u=new URL(req.url||"/",redirectUri);if(u.pathname!=="/oauth2callback"){res.writeHead(404);res.end();return;}if(u.searchParams.get("state")!==state){res.writeHead(400);res.end("Solicitud no válida.");clearTimeout(timer);server.close();reject(new Error("La respuesta OAuth no coincide."));return;}if(u.searchParams.get("error")){const err=u.searchParams.get("error");res.writeHead(400);res.end("Autorización no completada. Volvé a QBIT.");clearTimeout(timer);server.close();reject(new Error("Google no autorizó el acceso: "+err));return;}try{const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code:u.searchParams.get("code")||"",client_id:clientId,redirect_uri:redirectUri,grant_type:"authorization_code",code_verifier:verifier})});const tokens=await response.json();if(!response.ok||!tokens.access_token)throw new Error(tokens.error_description||tokens.error||"Google no devolvió un token.");if(!safeStorage.isEncryptionAvailable())throw new Error("El almacenamiento cifrado de Windows no está disponible.");fs.writeFileSync(path.join(app.getPath("userData"),"classroom-session.dat"),safeStorage.encryptString(JSON.stringify({accessToken:tokens.access_token,refreshToken:tokens.refresh_token||null,expiresAt:Date.now()+(Number(tokens.expires_in)||3600)*1000,scope:tokens.scope||""})));res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});res.end("<meta charset=utf-8><h2>Google Classroom autorizado</h2><p>Ya podés volver a QBIT.</p>");clearTimeout(timer);server.close();resolve({ok:true,scopes:tokens.scope||""});}catch(err){res.writeHead(500);res.end("No se pudo completar la conexión. Volvé a QBIT.");clearTimeout(timer);server.close();reject(err);}});});
  try{await shell.openExternal(auth.toString());}catch(error){server.close();throw error;}return resultPromise;
 }
-const QBIT_BROWSER_PROVIDERS=new Map([["chatgpt.com","ChatGPT"],["chat.openai.com","ChatGPT"],["gemini.google.com","Gemini"],["claude.ai","Claude"],["chat.deepseek.com","DeepSeek"],["chat.qwen.ai","Qwen"],["arena.ai","Arena"],["meta.ai","Meta AI"],["www.meta.ai","Meta AI"]]);
-let qbitBrowserTabs=[],qbitBrowserActiveTabId=null,qbitBrowserNextTabId=1,qbitBrowserRecentlyClosed=[],qbitBrowserPanelView=null,qbitBrowserSidePanelView=null,qbitBrowserSidePanelExtensionId=null;
-function qbitBrowserProvider(url){try{const h=new URL(url).hostname.toLowerCase();for(const[d,n]of QBIT_BROWSER_PROVIDERS)if(h===d||h.endsWith("."+d))return n;}catch{}return null;}
-function qbitBrowserInitAI(tab){
- if(!tab?.view?.webContents||tab.view.webContents.isDestroyed())return Promise.resolve(false);
- const w=tab.view.webContents,provider=qbitBrowserProvider(w.getURL());
- if(!provider){tab.aiReady=false;return Promise.resolve(false);}
- if(tab.aiReady)return Promise.resolve(true);
- if(tab.aiInitPromise)return tab.aiInitPromise;
- tab.aiInitPromise=(async()=>{
-  try{
-   if(!qbitBrowserAiSource){
-    const extensionDir=app.isPackaged?path.join(process.resourcesPath,"browser-extension"):path.join(getAppRoot(),"browser-extension");
-    qbitBrowserAiSource=fs.readFileSync(path.join(extensionDir,"ai-provider.js"),"utf8");
-   }
-   const expectedUrl=w.getURL();
-   if(qbitBrowserProvider(expectedUrl)!==provider)return false;
-   await w.executeJavaScript(qbitBrowserAiSource);
-   for(let attempt=0;attempt<40;attempt++){
-    if(w.isDestroyed()||w.getURL()!==expectedUrl)return false;
-    const ready=await w.executeJavaScript("window.__QBIT_AI_PROVIDER_READY__===true").catch(()=>false);
-    if(ready){tab.aiReady=true;return true;}
-    await new Promise(resolve=>setTimeout(resolve,250));
-   }
-   console.warn("[QBIT Browser] La integración de IA no confirmó su inicialización para "+provider+".");
-   return false;
-  }catch(error){
-   console.warn("[QBIT Browser] No se pudo inicializar la IA integrada:",error?.message||error);
-   return false;
-  }finally{tab.aiInitPromise=null;}
- })();
- return tab.aiInitPromise;
-}
-function qbitBrowserIsCanonicalHomeUrl(raw){
- try{
-  const value=String(raw||"").trim();
-  if(value!=="qbit://home"&&value!=="qbit://home/")return false;
-  const url=new URL(value);
-  return url.protocol==="qbit:"&&url.hostname==="home"&&(url.pathname===""||url.pathname==="/")&&!url.search&&!url.hash&&!url.port&&!url.username&&!url.password;
- }catch{return false;}
-}
-function qbitBrowserIsAllowedNavigationUrl(raw,isMainFrame=true){
- try{
-  const url=new URL(String(raw||""));
-  if(url.protocol==="qbit:")return !!isMainFrame&&qbitBrowserIsCanonicalHomeUrl(url.href);
-  if(url.protocol==="http:"||url.protocol==="https:")return true;
-  if(!isMainFrame&&url.protocol==="about:"&&url.href==="about:blank")return true;
-  if(!isMainFrame&&url.protocol==="blob:"&&(url.origin.startsWith("http://")||url.origin.startsWith("https://")))return true;
-  return false;
- }catch{return false;}
-}
-function qbitBrowserUrl(raw){
- let v=String(raw||"").trim();
- if(!v)throw new Error("Escribí una dirección o una búsqueda.");
- const quick={"doc.new":"https://docs.new","sheet.new":"https://sheets.new","slide.new":"https://slides.new","meet.new":"https://meet.new"};
- if(quick[v.toLowerCase()])return quick[v.toLowerCase()];
- if(qbitBrowserIsCanonicalHomeUrl(v))return QBIT_BROWSER_HOME;
- if(/^qbit:/i.test(v))throw new Error("La dirección interna de QBIT Browser no es válida.");
- if(/^(https?:\/\/|localhost(?::\d+)?(?:\/|$)|127\.0\.0\.1(?::\d+)?(?:\/|$)|\[[0-9a-f:]+\](?::\d+)?(?:\/|$))/i.test(v)){
-  if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(v))v="http://"+v;
- }else if(/^[\w-]+(?:\.[\w-]+)+(?:\:\d+)?(?:[/?#][^\s]*)?$/i.test(v)&&!/[\s]/.test(v)){
-  v="https://"+v;
- }else{
-  return "https://www.google.com/search?q="+encodeURIComponent(v);
- }
- let url;
- try{url=new URL(v);}catch{return "https://www.google.com/search?q="+encodeURIComponent(v);}
- if(!qbitBrowserIsAllowedNavigationUrl(url.href,true))throw new Error("QBIT Browser solo permite direcciones HTTP y HTTPS, además de su página de inicio interna.");
- return url.href;
-}
-function qbitBrowserLoad(view,target){
- const destination=qbitBrowserIsCanonicalHomeUrl(target)?QBIT_BROWSER_HOME:String(target||"");
- if(!qbitBrowserIsAllowedNavigationUrl(destination,true))return Promise.reject(new Error("QBIT Browser bloqueó una navegación con un protocolo no permitido."));
- return view.webContents.loadURL(destination);
-}
-function qbitBrowserGetOrigin(raw){
- try{
-  const url=new URL(String(raw||""));
-  if(url.protocol!=="http:"&&url.protocol!=="https:")return null;
-  return url.origin;
- }catch{return null;}
-}
-function qbitBrowserGetGrantedSet(partition,origin){
- if(!partition||!origin)return new Set();
- let byOrigin=qbitBrowserPermissionsByPartition.get(partition);
- if(!byOrigin){byOrigin=new Map();qbitBrowserPermissionsByPartition.set(partition,byOrigin);}
- let granted=byOrigin.get(origin);
- if(!granted){granted=new Set();byOrigin.set(origin,granted);}
- return granted;
-}
-function qbitBrowserPermissionKeys(permission,details={}){
- if(permission==="media"){
-  const types=Array.isArray(details.mediaTypes)?details.mediaTypes:[details.mediaType].filter(Boolean);
-  return [...new Set(types.map(type=>type==="video"?"camera":type==="audio"?"microphone":null).filter(Boolean))];
- }
- const map={geolocation:"geolocation",notifications:"notifications","clipboard-read":"clipboard-read",midi:"midi",midiSysex:"midiSysex",pointerLock:"pointerLock",fullscreen:"fullscreen"};
- return map[permission]?[map[permission]]:[];
-}
-function qbitBrowserDescribePermission(key){
- const labels={camera:"la cámara",microphone:"el micrófono",geolocation:"tu ubicación",notifications:"las notificaciones","clipboard-read":"leer el portapapeles",midi:"dispositivos MIDI",midiSysex:"acceso MIDI avanzado",pointerLock:"bloquear el puntero",fullscreen:"usar pantalla completa"};
- return labels[key]||null;
-}
-function qbitBrowserIsLiveTabWebContents(webContents){
- return !!webContents&&!webContents.isDestroyed()&&qbitBrowserTabs.some(tab=>tab?.view?.webContents===webContents);
-}
-function qbitBrowserPermissionDialog(origin,key){
- const label=qbitBrowserDescribePermission(key);
- if(!label)return Promise.resolve(false);
- const parent=qbitBrowserWindow&&!qbitBrowserWindow.isDestroyed()&&qbitBrowserWindow.isVisible()?qbitBrowserWindow:undefined;
- const options={type:"question",title:"Permiso de sitio — QBIT Browser",message:"¿Querés permitir que este sitio use "+label+"?",detail:"Sitio: "+origin+"\nPodés bloquear el permiso. QBIT no lo concede automáticamente.",buttons:["Permitir","Bloquear"],defaultId:1,cancelId:1,noLink:true};
- return (parent?dialog.showMessageBox(parent,options):dialog.showMessageBox(options)).then(result=>result.response===0).catch(()=>false);
-}
-async function qbitBrowserRequestSitePermissions(partition,origin,keys){
- const granted=qbitBrowserGetGrantedSet(partition,origin);
- for(const key of keys){
-  if(granted.has(key))continue;
-  if(granted.has("denied:"+key))return false;
-  const allowed=await qbitBrowserPermissionDialog(origin,key);
-  granted.add((allowed?"":"denied:")+key);
-  if(!allowed)return false;
- }
- return true;
-}
 
-function qbitBrowserPublishDownloads(){
- const items=qbitBrowserDownloads.map(({item,...entry})=>({...entry}));
- if(qbitBrowserWindow&&!qbitBrowserWindow.isDestroyed()&&!qbitBrowserWindow.webContents.isDestroyed()){
-  try{qbitBrowserWindow.webContents.send("qbit:browser-downloads-state",items);}catch{}
- }
-}
-function qbitBrowserAttachDownloads(partition){
- if(!partition||qbitBrowserDownloadSessions.has(partition))return;
- const downloadSession=session.fromPartition(partition);
- downloadSession.on("will-download",(_event,item,sourceWebContents)=>{
-  const entry={
-   id:"download-"+(++qbitBrowserDownloadSeq),
-   filename:String(item.getFilename?.()||"Descarga"),
-   url:String(item.getURL?.()||""),
-   mimeType:String(item.getMimeType?.()||""),
-   path:String(item.getSavePath?.()||""),
-   state:"progressing",
-   receivedBytes:Number(item.getReceivedBytes?.()||0),
-   totalBytes:Number(item.getTotalBytes?.()||0),
-   startedAt:Date.now(),
-   sourceWebContentsId:sourceWebContents?.id||null
-  };
-  qbitBrowserDownloads.push(entry);
-  const update=()=>{
-   entry.filename=String(item.getFilename?.()||entry.filename);
-   entry.path=String(item.getSavePath?.()||entry.path||"");
-   entry.receivedBytes=Number(item.getReceivedBytes?.()||0);
-   entry.totalBytes=Number(item.getTotalBytes?.()||0);
-   qbitBrowserPublishDownloads();
-  };
-  item.on("updated",update);
-  item.once("done",(_event,state)=>{
-   entry.state=String(state||"interrupted");
-   entry.path=String(item.getSavePath?.()||entry.path||"");
-   entry.receivedBytes=Number(item.getReceivedBytes?.()||entry.receivedBytes||0);
-   entry.totalBytes=Number(item.getTotalBytes?.()||entry.totalBytes||0);
-   entry.finishedAt=Date.now();
-   qbitBrowserPublishDownloads();
-  });
-  qbitBrowserPublishDownloads();
- });
- qbitBrowserDownloadSessions.add(partition);
-}
-function qbitBrowserSetupDownloads(){
- qbitBrowserAttachDownloads(QBIT_BROWSER_PARTITION);
-}
-function qbitBrowserClosePanel(){
- if(!qbitBrowserPanelView)return;
- try{qbitBrowserWindow?.contentView?.removeChildView(qbitBrowserPanelView);}catch{}
- try{if(!qbitBrowserPanelView.webContents.isDestroyed())qbitBrowserPanelView.webContents.close();}catch{}
- qbitBrowserPanelView=null;
-}
-function qbitBrowserBounds(){
- if(!qbitBrowserWindow||qbitBrowserWindow.isDestroyed())return;
- const bounds=qbitBrowserWindow.getContentBounds();
- const top=Math.max(QBIT_BROWSER_TOOLBAR_HEIGHT,Math.min(420,Number(qbitBrowserChromeHeight)||QBIT_BROWSER_TOOLBAR_HEIGHT));
- const sideWidth=qbitBrowserSidePanelView&&!qbitBrowserSidePanelView.webContents.isDestroyed()?Math.min(420,Math.max(300,Math.floor(bounds.width*.34))):0;
- for(const tab of qbitBrowserTabs){
-  if(!tab?.view||tab.view.webContents.isDestroyed())continue;
-  const active=tab.id===qbitBrowserActiveTabId;
-  tab.view.setBounds(active?{x:0,y:top,width:Math.max(1,bounds.width-sideWidth),height:Math.max(1,bounds.height-top)}:{x:-10000,y:-10000,width:1,height:1});
- }
- if(qbitBrowserSidePanelView&&!qbitBrowserSidePanelView.webContents.isDestroyed())qbitBrowserSidePanelView.setBounds({x:Math.max(0,bounds.width-sideWidth),y:top,width:sideWidth,height:Math.max(1,bounds.height-top)});
- if(qbitBrowserPanelView&&!qbitBrowserPanelView.webContents.isDestroyed())qbitBrowserPanelView.setBounds({x:Math.max(0,bounds.width-430),y:top,width:Math.min(430,Math.max(280,bounds.width)),height:Math.max(1,bounds.height-top)});
-}
-function qbitBrowserState(){
- const tab=qbitBrowserTabs.find(item=>item.id===qbitBrowserActiveTabId)||null;
- qbitBrowserView=tab?.view||null;
- qbitBrowserReady=!!tab&&!tab.view.webContents.isLoading()&&!tab.view.webContents.isDestroyed();
- qbitBrowserBounds();
- if(!qbitBrowserWindow||qbitBrowserWindow.isDestroyed()||qbitBrowserWindow.webContents.isDestroyed())return null;
- const w=tab?.view?.webContents;
- const url=w&&!w.isDestroyed()?w.getURL():QBIT_BROWSER_HOME;
- let host="";
- try{host=new URL(url).host;}catch{}
- const state={
-  id:tab?.id||null,title:w&&!w.isDestroyed()?w.getTitle():"Nueva pestaña",
-  url,host,loading:!!w&&!w.isDestroyed()&&w.isLoading(),
-  canGoBack:!!w&&!w.isDestroyed()&&w.canGoBack(),
-  canGoForward:!!w&&!w.isDestroyed()&&w.canGoForward(),
-  secure:/^https:/i.test(url),privateMode:!!tab?.privateMode,
-  provider:w&&!w.isDestroyed()?qbitBrowserProvider(url):null,
-  aiReady:!!tab?.aiReady,
-  tabs:qbitBrowserTabs.map(item=>{
-   const page=item.view.webContents,tabUrl=page.isDestroyed()?"":page.getURL();
-   return{id:item.id,title:page.isDestroyed()?"Pestaña cerrada":page.getTitle()||"Nueva pestaña",url:tabUrl,active:item.id===qbitBrowserActiveTabId,loading:!page.isDestroyed()&&page.isLoading(),favicon:item.favicon,privateMode:!!item.privateMode,muted:!page.isDestroyed()&&page.isAudioMuted()};
-  })
- };
- try{qbitBrowserWindow.webContents.send("qbit:browser-state",state);}catch{}
- return state;
-}
-function qbitBrowserActivate(id){
- const tab=qbitBrowserTabs.find(item=>item.id===String(id||""));
- if(!tab||tab.view.webContents.isDestroyed())return false;
- qbitBrowserActiveTabId=tab.id;
- qbitBrowserView=tab.view;
- qbitBrowserState();
- try{tab.view.webContents.focus();}catch{}
- return true;
-}
-function qbitBrowserTab(view){
- return qbitBrowserTabs.find(tab=>tab?.view===view||tab?.view?.webContents===view)||null;
-}
-
-function qbitBrowserSetupSession(partition){
- const browserSession=session.fromPartition(partition);
- if(qbitBrowserConfiguredSessions.has(partition))return browserSession;
- browserSession.protocol.handle("qbit",request=>{
-  if(!qbitBrowserIsCanonicalHomeUrl(request.url))return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
-  return new Response(qbitBrowserHomeHtml(),{status:200,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
- });
- qbitBrowserConfiguredSessions.add(partition);
- browserSession.setPermissionCheckHandler((webContents,permission,requestingOrigin,details={})=>{
-  if(webContents&&!qbitBrowserIsLiveTabWebContents(webContents))return false;
-  const origin=qbitBrowserGetOrigin(details.securityOrigin||requestingOrigin||details.requestingUrl||webContents?.getURL?.());
-  if(!origin||details?.isMainFrame===false)return false;
-  const keys=qbitBrowserPermissionKeys(permission,details);
-  if(!keys.length)return false;
-  const granted=qbitBrowserGetGrantedSet(partition,origin);
-  return keys.every(key=>granted.has(key)&&!granted.has("denied:"+key));
- });
- browserSession.setPermissionRequestHandler((webContents,permission,callback,details={})=>{
-  let completed=false;
-  const finish=allowed=>{if(completed)return;completed=true;try{callback(!!allowed);}catch(error){console.warn("[QBIT Browser] No se pudo responder un permiso:",error?.message||error);}};
-  if(!qbitBrowserIsLiveTabWebContents(webContents)||details?.isMainFrame===false){finish(false);return;}
-  if(permission==="display-capture"){
-   const origin=qbitBrowserGetOrigin(details.securityOrigin||details.requestingUrl||webContents.getURL());
-   finish(!!origin&&details.isMainFrame!==false);
-   return;
-  }
-  const origin=qbitBrowserGetOrigin(details.securityOrigin||details.requestingUrl||webContents.getURL());
-  const keys=qbitBrowserPermissionKeys(permission,details);
-  if(!origin||!keys.length){finish(false);return;}
-  qbitBrowserRequestSitePermissions(partition,origin,keys).then(finish).catch(error=>{console.warn("[QBIT Browser] Error al solicitar permiso:",error?.message||error);finish(false);});
- });
- browserSession.setDisplayMediaRequestHandler(async(request,callback)=>{
-  let completed=false,ownerId=null,ownsPicker=false,registeredCapture=false;
-  const finish=streams=>{
-   if(completed)return;
-   completed=true;
-   if(registeredCapture&&ownerId!==null)qbitBrowserActiveCaptures.delete(ownerId);
-   if(ownsPicker)qbitBrowserDisplayPickerBusy=false;
-   try{callback(streams||null);}catch(error){console.warn("[QBIT Browser] No se pudo completar la captura:",error?.message||error);}
-  };
-  try{
-   const frame=request?.frame,ownerWebContents=frame?webContents.fromFrame(frame):null,tab=qbitBrowserTabForWebContents(ownerWebContents);
-   const requestFrameUrl=frame?.url||"";
-   const origin=qbitBrowserGetOrigin(request?.securityOrigin||frame?.origin||frame?.url);
-   if(!request?.videoRequested||!request?.userGesture||!frame||frame.isDestroyed()||frame.detached||!ownerWebContents||ownerWebContents.isDestroyed()||!tab||!origin||frame!==frame.top||qbitBrowserGetOrigin(frame.origin||frame.url)!==origin){finish(null);return;}
-   ownerId=ownerWebContents.id;
-   if(qbitBrowserDisplayPickerBusy||qbitBrowserActiveCaptures.has(ownerId)){ownerId=null;finish(null);return;}
-   qbitBrowserDisplayPickerBusy=true;ownsPicker=true;registeredCapture=true;qbitBrowserActiveCaptures.add(ownerId);
-   const sources=await desktopCapturer.getSources({types:["screen","window"],thumbnailSize:{width:0,height:0},fetchWindowIcons:true});
-   if(completed||ownerWebContents.isDestroyed()||frame.isDestroyed()||frame.detached||frame.url!==requestFrameUrl||!sources.length){finish(null);return;}
-   const pageSize=6;let page=0,selected=null;
-   while(!selected){
-    const start=page*pageSize,visible=sources.slice(start,start+pageSize);
-    if(!visible.length){finish(null);return;}
-    const buttons=visible.map((source,index)=>(start+index+1)+". "+String(source.name||((source.id||"").startsWith("screen:")?"Pantalla":"Ventana")).slice(0,90));
-    const previousIndex=page>0?buttons.length:-1;if(page>0)buttons.push("Anterior");
-    const nextIndex=start+pageSize<sources.length?buttons.length:-1;if(nextIndex>=0)buttons.push("Siguiente");
-    const cancelIndex=buttons.length;buttons.push("Cancelar");
-    const parent=qbitBrowserWindow&&!qbitBrowserWindow.isDestroyed()&&qbitBrowserWindow.isVisible()?qbitBrowserWindow:undefined;
-    const options={type:"question",title:"Compartir pantalla — QBIT Browser",message:"Elegí qué pantalla o ventana querés compartir",detail:"Página "+(page+1)+" de "+Math.ceil(sources.length/pageSize)+". Solo se compartirá la fuente que selecciones.",buttons,defaultId:0,cancelId:cancelIndex,noLink:true};
-    const result=await (parent?dialog.showMessageBox(parent,options):dialog.showMessageBox(options));
-    if(completed||ownerWebContents.isDestroyed()||frame.isDestroyed()||frame.detached||frame.url!==requestFrameUrl){finish(null);return;}
-    if(result.response<visible.length){selected=visible[result.response];break;}
-    if(result.response===previousIndex){page=Math.max(0,page-1);continue;}
-    if(result.response===nextIndex){page++;continue;}
-    finish(null);return;
-   }
-   if(!selected){finish(null);return;}
-   let includeAudio=false;
-   if(request.audioRequested){
-    const canLoopback=process.platform==="win32";
-    const buttons=canLoopback?["Compartir sin audio","Incluir audio del sistema","Cancelar captura"]:["Compartir sin audio","Cancelar captura"];
-    const parent=qbitBrowserWindow&&!qbitBrowserWindow.isDestroyed()&&qbitBrowserWindow.isVisible()?qbitBrowserWindow:undefined;
-    const options={type:"question",title:"Audio del sistema — QBIT Browser",message:"El sitio también solicitó audio.",detail:canLoopback?"El audio del sistema puede incluir sonidos de otras aplicaciones, no solamente del sitio. Elegí expresamente si querés compartirlo.":"En esta plataforma QBIT no ofrece captura de audio del sistema.",buttons,defaultId:0,cancelId:buttons.length-1,noLink:true};
-    const result=await (parent?dialog.showMessageBox(parent,options):dialog.showMessageBox(options));
-    if(completed||ownerWebContents.isDestroyed()||frame.isDestroyed()||frame.detached||frame.url!==requestFrameUrl){finish(null);return;}
-    if(result.response===buttons.length-1){finish(null);return;}
-    includeAudio=canLoopback&&result.response===1;
-   }
-   if(ownerWebContents.isDestroyed()||frame.isDestroyed()||frame.detached||frame.url!==requestFrameUrl||!qbitBrowserTabs.some(item=>item.id===tab.id&&item.view.webContents===ownerWebContents)){finish(null);return;}
-   finish(includeAudio?{video:selected,audio:"loopback"}:{video:selected});
-  }catch(error){console.warn("[QBIT Browser] No se pudo seleccionar una fuente de captura:",error?.message||error);finish(null);}
- });
- return browserSession;
-}
-function qbitBrowserTabForWebContents(webContents){
- return qbitBrowserTabs.find(tab=>tab?.view?.webContents===webContents)||null;
-}
-function qbitBrowserHomeHtml(){
- return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nueva pestaña — QBIT</title><style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 12%,#153d4d 0,#0b1c2b 42%,#07111f 82%);color:#e8f4fa;font:15px Segoe UI,Arial,sans-serif}.page{width:min(1000px,92vw);margin:0 auto;padding:8vh 0 60px}.top{display:flex;align-items:center;justify-content:space-between;color:#9db9c6;font-size:12px;letter-spacing:.08em}.brand{display:flex;align-items:center;gap:10px;font-weight:800;color:#a6f2f5}.mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#15566a,#123242);font-size:20px;color:#82eaf1;box-shadow:0 8px 30px #36c4d322}.hero{text-align:center;margin:9vh auto 0}.eyebrow{color:#7cdde6;font-weight:700;letter-spacing:.22em;font-size:11px}.q{font-size:clamp(72px,12vw,112px);font-weight:900;line-height:1;color:#80e8ef;text-shadow:0 0 55px #38b9ce55;margin:14px 0}.hero h1{font-size:clamp(22px,4vw,32px);margin:0 0 10px;font-weight:650}.sub{color:#9bb5c2;margin:0 0 30px}.search{display:flex;gap:10px;padding:9px;border:1px solid #345466;background:#091827;border-radius:17px;box-shadow:0 20px 65px #0005;max-width:760px;margin:auto}.search:focus-within{border-color:#5bd5e2;box-shadow:0 0 0 3px #49c6d31b,0 20px 65px #0005}.search input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#effcff;font:16px Segoe UI;padding:0 14px}.search button{border:0;border-radius:12px;background:linear-gradient(135deg,#168b9a,#176b81);color:white;padding:13px 24px;font-weight:750;cursor:pointer}.section{max-width:850px;margin:52px auto 0}.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.section-head strong{font-size:13px;letter-spacing:.04em}.section-head span{font-size:11px;color:#7794a3}.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}.links a{min-height:76px;display:flex;align-items:center;gap:12px;color:#d8edf4;text-decoration:none;background:#102638;border:1px solid #294758;padding:14px;border-radius:15px;transition:.16s}.links a:hover{transform:translateY(-2px);border-color:#5bd5e2;background:#15374a}.ico{width:37px;height:37px;flex:0 0 37px;border-radius:12px;display:grid;place-items:center;background:#1b3a4a;color:#8ce9ef;font-weight:800;font-size:16px}.links b{display:block;font-size:13px}.links small{display:block;color:#87a5b4;font-size:11px;margin-top:3px}.foot{text-align:center;color:#688797;font-size:11px;margin-top:58px}@media(max-width:600px){.page{padding-top:28px}.hero{margin-top:9vh}.section{margin-top:38px}.links{grid-template-columns:repeat(2,minmax(0,1fr))}.links a{min-width:0;padding:11px}.search button{padding:12px 15px}}
-</style></head><body><main class="page"><header class="top"><div class="brand"><div class="mark">Q</div> QBIT BROWSER</div><span id="clock"></span></header><section class="hero"><div class="eyebrow">TU ESPACIO EN INTERNET</div><div class="q">Q</div><h1>¿Qué vamos a explorar?</h1><p class="sub">Buscá en la web o escribí una dirección para empezar</p><form class="search" id="f"><input id="q" autofocus placeholder="Buscar en Google o escribir una URL…" autocomplete="off"><button>Buscar <span>→</span></button></form></section><section class="section"><div class="section-head"><strong>ACCESOS RÁPIDOS</strong><span>Tus sitios favoritos</span></div><nav class="links">
-<a href="https://www.google.com/"><div class="ico">G</div><div><b>Google</b><small>Buscador</small></div></a>
-<a href="https://www.youtube.com/"><div class="ico">▶</div><div><b>YouTube</b><small>Videos</small></div></a>
-<a href="https://chatgpt.com/"><div class="ico">AI</div><div><b>ChatGPT</b><small>Asistente IA</small></div></a>
-
-<a href="https://github.com/"><div class="ico">⌘</div><div><b>GitHub</b><small>Desarrollo</small></div></a>
-<a href="https://wikipedia.org/"><div class="ico">W</div><div><b>Wikipedia</b><small>Conocimiento</small></div></a>
-<a href="https://drive.google.com/"><div class="ico">▣</div><div><b>Drive</b><small>Archivos</small></div></a>
-<a href="https://mail.google.com/"><div class="ico">✉</div><div><b>Gmail</b><small>Correo</small></div></a>
-<a href="https://calendar.google.com/"><div class="ico">▦</div><div><b>Calendar</b><small>Agenda</small></div></a>
-<a href="https://meet.google.com/"><div class="ico">◉</div><div><b>Meet</b><small>Videollamadas</small></div></a>
-<a href="https://maps.google.com/"><div class="ico">⌖</div><div><b>Maps</b><small>Mapas</small></div></a>
-<a href="https://keep.google.com/"><div class="ico">▤</div><div><b>Keep</b><small>Notas</small></div></a>
-<a href="https://tasks.google.com/"><div class="ico">✓</div><div><b>Tasks</b><small>Tareas</small></div></a>
-<a href="https://docs.google.com/document/u/0/"><div class="ico">D</div><div><b>Docs</b><small>Documentos</small></div></a>
-<a href="https://sheets.google.com/"><div class="ico">▦</div><div><b>Sheets</b><small>Hojas de cálculo</small></div></a>
-<a href="https://slides.google.com/"><div class="ico">▧</div><div><b>Slides</b><small>Presentaciones</small></div></a>
-<a href="https://claude.ai/"><div class="ico">C</div><div><b>Claude</b><small>Asistente IA</small></div></a>
-</nav></section><footer class="foot">QBIT · Navegá a tu manera</footer></main><script>
-const form=document.getElementById("f"),input=document.getElementById("q");form.addEventListener("submit",e=>{e.preventDefault();const q=input.value.trim();if(!q)return;const hasScheme=q.startsWith("http://")||q.startsWith("https://"),isAddress=hasScheme||q.startsWith("localhost")||q.startsWith("127.0.0.1")||(!q.includes(" ")&&q.includes("."));const url=isAddress?(hasScheme?q:"https://"+q):"https://www.google.com/search?q="+encodeURIComponent(q);location.href=url;});function tick(){document.getElementById("clock").textContent=new Intl.DateTimeFormat("es-AR",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}).format(new Date());}tick();setInterval(tick,30000);
-</script></body></html>`;
-}
-
-const QBIT_BROWSER_EXTENSION_STORE=()=>path.join(app.getPath("userData"),"browser-extensions.json");
-function qbitBrowserReadExtensionStore(){
- try{const value=JSON.parse(fs.readFileSync(QBIT_BROWSER_EXTENSION_STORE(),"utf8"));return Array.isArray(value.paths)?[...new Set(value.paths.filter(x=>typeof x==="string"&&path.isAbsolute(x)))]:[];}catch{return[];}
-}
-function qbitBrowserWriteExtensionStore(paths){
- const file=QBIT_BROWSER_EXTENSION_STORE(),temp=file+".tmp";
- fs.mkdirSync(path.dirname(file),{recursive:true});
- fs.writeFileSync(temp,JSON.stringify({paths:[...new Set(paths)]},null,2),"utf8");
- fs.renameSync(temp,file);
-}
-function qbitBrowserGetExtensions(){
- const browserSession=session.fromPartition(QBIT_BROWSER_PARTITION);
- return browserSession.extensions.getAllExtensions().map(ext=>({id:ext.id,name:ext.name||ext.manifest?.name||"Extensión",version:ext.version||ext.manifest?.version||"",path:ext.path||"",sidePanelPath:String(ext.manifest?.side_panel?.default_path||""),source:String(ext.path||"").startsWith(path.join(app.getPath("userData"),"extensions")+path.sep)?"webstore":"local"}));
-}
-let qbitBrowserExtensionLoadPromise=null;
-async function qbitBrowserLoadSavedExtensions(){
- if(qbitBrowserExtensionLoadPromise)return qbitBrowserExtensionLoadPromise;
- qbitBrowserExtensionLoadPromise=(async()=>{
-  const browserSession=session.fromPartition(QBIT_BROWSER_PARTITION),paths=qbitBrowserReadExtensionStore(),loaded=[];
-  for(const folder of paths){
-   try{
-    if(!fs.existsSync(path.join(folder,"manifest.json")))throw new Error("No se encontró manifest.json");
-    const already=browserSession.extensions.getAllExtensions().some(ext=>path.resolve(ext.path||"")===path.resolve(folder));
-    if(already)continue;
-    const extension=await browserSession.loadExtension(folder,{allowFileAccess:false});
-    loaded.push(extension.name||extension.id);
-   }catch(error){console.warn("[QBIT Browser] No se pudo cargar la extensión guardada:",folder,error?.message||error);}
-  }
-  return loaded;
- })().finally(()=>{qbitBrowserExtensionLoadPromise=null;});
- return qbitBrowserExtensionLoadPromise;
-}
-async function qbitBrowserInstallExtension(){
- if(!qbitBrowserWindow||qbitBrowserWindow.isDestroyed())throw new Error("QBIT Browser no está abierto.");
- const pick=await dialog.showOpenDialog(qbitBrowserWindow,{title:"Seleccionar carpeta de extensión",properties:["openDirectory"],buttonLabel:"Seleccionar extensión"});
- if(pick.canceled||!pick.filePaths?.[0])return{ok:false,cancelled:true};
- const folder=path.resolve(pick.filePaths[0]),manifestPath=path.join(folder,"manifest.json");
- if(!fs.existsSync(manifestPath))throw new Error("La carpeta seleccionada no contiene manifest.json. Elegí la carpeta raíz de la extensión.");
- let manifest;
- try{manifest=JSON.parse(fs.readFileSync(manifestPath,"utf8"));}catch{throw new Error("El manifest.json no es un JSON válido.");}
- if(!manifest||typeof manifest!=="object"||!manifest.name||!manifest.version||![2,3].includes(Number(manifest.manifest_version)))throw new Error("El manifest no tiene los campos básicos de una extensión Chromium válida.");
- const browserSession=session.fromPartition(QBIT_BROWSER_PARTITION);
- const existing=browserSession.extensions.getAllExtensions().find(ext=>path.resolve(ext.path||"")===folder);
- if(existing)return{ok:true,alreadyInstalled:true,name:existing.name,id:existing.id};
- const answer=await dialog.showMessageBox(qbitBrowserWindow,{type:"warning",title:"Instalar extensión",message:"¿Querés cargar esta extensión en QBIT Browser?",detail:(manifest.name+" · versión "+manifest.version+"\n\nLas extensiones pueden leer y modificar páginas según los permisos declarados en su manifest. Instalá solamente extensiones de confianza.\n\n"+folder),buttons:["Instalar extensión","Cancelar"],defaultId:1,cancelId:1,noLink:true});
- if(answer.response!==0)return{ok:false,cancelled:true};
- const extension=await browserSession.loadExtension(folder,{allowFileAccess:false});
- const paths=qbitBrowserReadExtensionStore();if(!paths.includes(folder)){paths.push(folder);qbitBrowserWriteExtensionStore(paths);}
- return{ok:true,name:extension.name||manifest.name,id:extension.id,version:extension.version||manifest.version};
-}
-async function qbitBrowserInstallExtensionFromUrl(raw){
- if(!qbitBrowserWindow||qbitBrowserWindow.isDestroyed())throw new Error("QBIT Browser no está abierto.");
- const id=parseWebStoreExtensionId(raw),browserSession=session.fromPartition(QBIT_BROWSER_PARTITION);
- const installed=browserSession.extensions.getExtension(id);
- if(installed)return{ok:true,alreadyInstalled:true,name:installed.name||id,id};
- const finalDir=path.join(app.getPath("userData"),"extensions",id);
- const {temporary,manifest}=await downloadWebStoreExtension(id,finalDir,process.versions.chrome);
- if(!manifest||typeof manifest!=="object"||!manifest.name||!manifest.version||![2,3].includes(Number(manifest.manifest_version))){
-  await fs.promises.rm(temporary,{recursive:true,force:true}).catch(()=>{});
-  throw new Error("El manifest descargado no es una extensión Chromium válida.");
- }
- const permissions=[...(Array.isArray(manifest.permissions)?manifest.permissions:[]),...(Array.isArray(manifest.host_permissions)?manifest.host_permissions:[]),...(Array.isArray(manifest.optional_permissions)?manifest.optional_permissions:[])];
- const detail=[manifest.name+" · versión "+manifest.version,"ID solicitado: "+id,"Permisos: "+(permissions.length?permissions.join(", "):"No declara permisos explícitos"),"Orígenes: "+(Array.isArray(manifest.host_permissions)?manifest.host_permissions.join(", "):"No declara host_permissions"),"","La extensión podrá ejecutar código según los permisos que aceptes. Instalá únicamente extensiones de confianza."].join("\n");
- const answer=await dialog.showMessageBox(qbitBrowserWindow,{type:"warning",title:"Instalar desde Chrome Web Store",message:"¿Querés instalar "+manifest.name+" en QBIT Browser?",detail,buttons:["Instalar extensión","Cancelar"],defaultId:1,cancelId:1,noLink:true});
- if(answer.response!==0){await fs.promises.rm(temporary,{recursive:true,force:true});return{ok:false,cancelled:true};}
- await fs.promises.mkdir(path.dirname(finalDir),{recursive:true});
- if(fs.existsSync(finalDir))await fs.promises.rm(finalDir,{recursive:true,force:true});
- await fs.promises.rename(temporary,finalDir);
- let extension;
- try{extension=await browserSession.loadExtension(finalDir,{allowFileAccess:false});}
- catch(error){await fs.promises.rm(finalDir,{recursive:true,force:true});throw error;}
- if(extension.id!==id){browserSession.removeExtension(extension.id);await fs.promises.rm(finalDir,{recursive:true,force:true});throw new Error("Electron generó un ID distinto al publicado por Google. Se canceló la instalación para evitar cargar una extensión con identidad incorrecta.");}
- const paths=qbitBrowserReadExtensionStore();if(!paths.includes(finalDir)){paths.push(finalDir);qbitBrowserWriteExtensionStore(paths);}
- return{ok:true,name:extension.name||manifest.name,id:extension.id,version:extension.version||manifest.version};
-}
-function qbitBrowserCloseSidePanel(){
- if(!qbitBrowserSidePanelView)return;
- try{qbitBrowserWindow?.contentView?.removeChildView(qbitBrowserSidePanelView);}catch{}
- try{if(!qbitBrowserSidePanelView.webContents.isDestroyed())qbitBrowserSidePanelView.webContents.close();}catch{}
- qbitBrowserSidePanelView=null;qbitBrowserSidePanelExtensionId=null;qbitBrowserBounds();
- try{if(qbitBrowserWindow&&!qbitBrowserWindow.isDestroyed())qbitBrowserWindow.webContents.send("qbit:browser-sidepanel-state",{open:false});}catch{}
-}
-async function qbitBrowserOpenSidePanel(id){
- const browserSession=session.fromPartition(QBIT_BROWSER_PARTITION),extension=browserSession.extensions.getExtension(String(id||""));
- if(!extension)throw new Error("La extensión ya no está instalada.");
- const relative=String(extension.manifest?.side_panel?.default_path||"");
- if(!relative||path.isAbsolute(relative)||relative.split(/[\\/]/).some(part=>part===".."||part==="."))throw new Error("Esta extensión no declara un side_panel.default_path válido.");
- if(qbitBrowserSidePanelExtensionId===extension.id){qbitBrowserCloseSidePanel();return{ok:true,closed:true};}
- qbitBrowserCloseSidePanel();
- const view=new WebContentsView({webPreferences:{partition:QBIT_BROWSER_PARTITION,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
- qbitBrowserSidePanelView=view;qbitBrowserSidePanelExtensionId=extension.id;
- qbitBrowserWindow.contentView.addChildView(view);qbitBrowserBounds();
- try{qbitBrowserWindow.webContents.send("qbit:browser-sidepanel-state",{open:true,id:extension.id,name:extension.name||extension.id});}catch{}
- view.webContents.setWindowOpenHandler(({url})=>{try{const parsed=new URL(url);if(parsed.protocol==="https:"||parsed.protocol==="http:")qbitBrowserCreateTab(url,true);}catch{}return{action:"deny"};});
- view.webContents.on("render-process-gone",(_event,details)=>console.warn("[QBIT Browser] Side Panel finalizó:",details));
- await view.webContents.loadURL("chrome-extension://"+extension.id+"/"+relative.split(/[\\/]/).map(encodeURIComponent).join("/"));
- return{ok:true,id:extension.id,name:extension.name||extension.id};
-}
-async function qbitBrowserRemoveExtension(id){
- const browserSession=session.fromPartition(QBIT_BROWSER_PARTITION),extension=browserSession.extensions.getExtension(String(id||""));
- if(!extension)throw new Error("La extensión ya no está instalada.");
- if(qbitBrowserSidePanelExtensionId===extension.id)qbitBrowserCloseSidePanel();
- browserSession.removeExtension(extension.id);
- const paths=qbitBrowserReadExtensionStore().filter(folder=>path.resolve(folder)!==path.resolve(extension.path||""));
- qbitBrowserWriteExtensionStore(paths);
- return{ok:true,name:extension.name||extension.id};
-}
-function qbitBrowserShowExtensionsMenu(){
- if(!qbitBrowserWindow||qbitBrowserWindow.isDestroyed())return;
- const extensions=qbitBrowserGetExtensions();
- const items=[
-  {label:"Cargar extensión desde carpeta…",click:()=>qbitBrowserInstallExtension().then(result=>{if(result.ok)dialog.showMessageBox(qbitBrowserWindow,{type:"info",title:"Extensión cargada",message:result.name+" se agregó a QBIT Browser."});}).catch(error=>dialog.showMessageBox(qbitBrowserWindow,{type:"error",title:"No se pudo cargar la extensión",message:error.message||String(error)}))},
-  {label:"Actualizar lista",click:()=>qbitBrowserShowExtensionsMenu()},
-  {type:"separator"},
-  {label:extensions.length?"Extensiones instaladas":"No hay extensiones instaladas",enabled:false},
-  ...extensions.map(ext=>({label:ext.name+"  ·  "+ext.version,submenu:[...(ext.sidePanelPath?[{label:qbitBrowserSidePanelExtensionId===ext.id?"Cerrar panel lateral":"Abrir panel lateral",click:()=>qbitBrowserOpenSidePanel(ext.id).catch(error=>dialog.showErrorBox("No se pudo abrir el panel lateral",error.message||String(error)))}]:[{label:"Esta extensión no declara Side Panel",enabled:false}]),{type:"separator"},{label:"Desinstalar de QBIT Browser",click:()=>dialog.showMessageBox(qbitBrowserWindow,{type:"warning",title:"Desinstalar extensión",message:"¿Desinstalar "+ext.name+"?",buttons:["Desinstalar","Cancelar"],defaultId:1,cancelId:1,noLink:true}).then(result=>{if(result.response===0)return qbitBrowserRemoveExtension(ext.id);}).catch(error=>dialog.showErrorBox("No se pudo desinstalar",error.message||String(error)))}]}))
- ];
- Menu.buildFromTemplate(items).popup({window:qbitBrowserWindow});
-}
-
-function qbitBrowserCreateTab(raw=QBIT_BROWSER_HOME,activate=true,privateMode=false){
- qbitBrowserClosePanel();
- const target=qbitBrowserUrl(raw),id="tab-"+qbitBrowserNextTabId++;
- const partition=privateMode?(qbitBrowserPrivatePartition||(qbitBrowserPrivatePartition="qbit-private-"+crypto.randomUUID())):QBIT_BROWSER_PARTITION;
- if(privateMode)qbitBrowserAttachDownloads(partition);
- qbitBrowserSetupSession(partition);
- const view=new WebContentsView({webPreferences:{partition,preload:path.join(__dirname,"browser-page-preload.cjs"),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
- qbitBrowserWindow.contentView.addChildView(view);
- view.webContents.on("focus",()=>{if(qbitBrowserPanelView)qbitBrowserClosePanel();});
- const tab={id,view,aiReady:false,aiInitPromise:null,favicon:null,privateMode:!!privateMode};qbitBrowserTabs.push(tab);
- view.webContents.setWindowOpenHandler(({url})=>{try{qbitBrowserCreateTab(url,true,tab.privateMode);}catch(e){console.warn("[QBIT Browser]",e.message);}return{action:"deny"};});
- view.webContents.on("context-menu",(_event,params)=>{const w=view.webContents,items=[];if(params.linkURL)items.push({label:"Abrir enlace en una pestaña nueva",click:()=>qbitBrowserCreateTab(params.linkURL,true,tab.privateMode)},{label:"Copiar dirección del enlace",click:()=>clipboard.writeText(params.linkURL)});if(params.srcURL&&params.mediaType==="image")items.push({label:"Abrir imagen en una pestaña nueva",click:()=>qbitBrowserCreateTab(params.srcURL,true,tab.privateMode)},{label:"Guardar imagen como…",click:()=>w.downloadURL(params.srcURL)},{label:"Buscar imagen con Google",click:()=>qbitBrowserCreateTab("https://lens.google.com/uploadbyurl?url="+encodeURIComponent(params.srcURL),true,tab.privateMode)});if(params.selectionText)items.push({label:"Buscar selección en Google",click:()=>qbitBrowserCreateTab("https://www.google.com/search?q="+encodeURIComponent(params.selectionText),true,tab.privateMode)},{label:"Copiar selección",click:()=>clipboard.writeText(params.selectionText)});if(params.mediaType==="video")items.push({label:"Imagen en imagen",click:()=>w.executeJavaScript("(()=>{const v=document.querySelector('video');return v&&document.pictureInPictureEnabled?v.requestPictureInPicture():false})()").catch(()=>{})});if(items.length)items.push({type:"separator"});items.push({label:"Atrás",enabled:w.canGoBack(),click:()=>w.goBack()},{label:"Adelante",enabled:w.canGoForward(),click:()=>w.goForward()},{label:"Recargar",click:()=>w.reload()},{type:"separator"},{label:"Cortar",enabled:params.isEditable,click:()=>w.cut()},{label:"Copiar",enabled:!!params.selectionText,click:()=>w.copy()},{label:"Pegar",enabled:params.isEditable,click:()=>w.paste()},{label:"Seleccionar todo",click:()=>w.selectAll()},{type:"separator"},{label:"Imprimir…",click:()=>w.print()},{label:"Inspeccionar",click:()=>w.inspectElement(params.x,params.y)});Menu.buildFromTemplate(items).popup({window:qbitBrowserWindow});});
- view.webContents.on("will-navigate",(eventOrDetails,legacyUrl)=>{const details=eventOrDetails?.url?eventOrDetails:null;const target=details?.url||legacyUrl;const navEvent=details?.preventDefault?details:eventOrDetails;if(!qbitBrowserIsAllowedNavigationUrl(target,details?.isMainFrame??true))navEvent.preventDefault();});
- view.webContents.on("will-redirect",(eventOrDetails,legacyUrl,legacyIsInPlace,legacyIsMainFrame)=>{const details=eventOrDetails?.url?eventOrDetails:null;const target=details?.url||legacyUrl;const mainFrame=details?.isMainFrame??(legacyIsMainFrame!==false);const navEvent=details?.preventDefault?details:eventOrDetails;if(!qbitBrowserIsAllowedNavigationUrl(target,mainFrame))navEvent.preventDefault();});
- view.webContents.on("will-frame-navigate",(eventOrDetails,legacyDetails)=>{const details=eventOrDetails?.url?eventOrDetails:legacyDetails;const navEvent=eventOrDetails?.preventDefault?eventOrDetails:legacyDetails?.preventDefault?legacyDetails:null;if(navEvent&&!qbitBrowserIsAllowedNavigationUrl(details?.url,details?.isMainFrame!==false))navEvent.preventDefault();});
- const update=()=>qbitBrowserState();
- view.webContents.on("did-start-loading",()=>{tab.aiReady=false;if(qbitBrowserActiveTabId===id){qbitBrowserReady=false;update();}});
- for(const ev of ["did-stop-loading","did-navigate","page-title-updated"])view.webContents.on(ev,update);
-  view.webContents.on("did-navigate-in-page",()=>{update();void qbitBrowserInitAI(tab);});
- view.webContents.on("found-in-page",(_event,result)=>{if(qbitBrowserActiveTabId===id&&qbitBrowserWindow&&!qbitBrowserWindow.isDestroyed())qbitBrowserWindow.webContents.send("qbit:browser-find-result",{activeMatchOrdinal:result.activeMatchOrdinal,matches:result.matches,finalUpdate:result.finalUpdate});});
-  view.webContents.on("page-favicon-updated",(_e,favicons)=>{tab.favicon=Array.isArray(favicons)?favicons[0]||null:null;update();});
- view.webContents.on("did-finish-load",()=>{void qbitBrowserInitAI(tab);update();});
- view.webContents.on("render-process-gone",(_e,d)=>{if(qbitBrowserActiveTabId===id)qbitBrowserReady=false;console.error("[QBIT Browser] Proceso de página finalizado:",d);update();});
- if(activate)qbitBrowserActivate(id);else qbitBrowserBounds();
- qbitBrowserLoad(view,target).catch(e=>console.error("[QBIT Browser]",e));
- return tab;
-}
-function qbitBrowserCloseTab(id){
- const index=qbitBrowserTabs.findIndex(t=>t.id===id);if(index<0)return;
- const [tab]=qbitBrowserTabs.splice(index,1);const closedUrl=tab.view.webContents.getURL();if(!tab.privateMode){qbitBrowserRecentlyClosed.unshift(closedUrl&&!qbitBrowserIsCanonicalHomeUrl(closedUrl)?closedUrl:QBIT_BROWSER_HOME);qbitBrowserRecentlyClosed=qbitBrowserRecentlyClosed.slice(0,10);}qbitBrowserActiveCaptures.delete(tab.view.webContents.id);qbitBrowserWindow.contentView.removeChildView(tab.view);tab.view.webContents.close();
- if(tab.privateMode&&!qbitBrowserTabs.some(t=>t.privateMode)&&qbitBrowserPrivatePartition){const partition=qbitBrowserPrivatePartition;qbitBrowserPrivatePartition=null;const privateSession=session.fromPartition(partition);privateSession.setPermissionRequestHandler(null);privateSession.setPermissionCheckHandler(null);privateSession.setDisplayMediaRequestHandler(null);qbitBrowserConfiguredSessions.delete(partition);qbitBrowserPermissionsByPartition.delete(partition);qbitBrowserDownloadSessions.delete(partition);privateSession.clearStorageData().then(()=>privateSession.clearCache()).catch(error=>console.warn("[QBIT Browser] No se pudo limpiar la sesión privada:",error?.message||error));}
- if(!qbitBrowserTabs.length){qbitBrowserCreateTab(QBIT_BROWSER_HOME,true);return;}
- if(qbitBrowserActiveTabId===id)qbitBrowserActivate(qbitBrowserTabs[Math.max(0,index-1)].id);
- qbitBrowserState();
-}
-function createQbitBrowser(raw=QBIT_BROWSER_HOME){
- if(qbitBrowserWindow&&!qbitBrowserWindow.isDestroyed()){
-  if(raw&&!qbitBrowserIsCanonicalHomeUrl(raw))qbitBrowserCreateTab(raw,true);
-  qbitBrowserWindow.show();qbitBrowserWindow.focus();return qbitBrowserWindow;
- }
- qbitBrowserReady=false;qbitBrowserChromeHeight=QBIT_BROWSER_TOOLBAR_HEIGHT;qbitBrowserTabs=[];qbitBrowserActiveTabId=null;qbitBrowserView=null;qbitBrowserPrivatePartition="qbit-private-"+crypto.randomUUID();qbitBrowserSetupDownloads();
- qbitBrowserWindow=new BrowserWindow({width:1280,height:860,minWidth:760,minHeight:520,title:"QBIT Browser",backgroundColor:"#07111f",autoHideMenuBar:true,show:false,webPreferences:{preload:path.join(__dirname,"browser-shell-preload.cjs"),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
- qbitBrowserWindow.on("resize",qbitBrowserBounds);
- qbitBrowserWindow.webContents.on("focus",()=>{if(qbitBrowserPanelView)qbitBrowserClosePanel();});
- qbitBrowserWindow.on("close",e=>{if(!isQuitting){e.preventDefault();qbitBrowserWindow.hide();}});
- qbitBrowserWindow.on("closed",()=>{qbitBrowserAiPending.forEach(p=>{clearTimeout(p.timer);p.reject(new Error("QBIT Browser se cerró."));});qbitBrowserAiPending.clear();for(const t of qbitBrowserTabs){try{t.view.webContents.close();}catch{}}qbitBrowserClosePanel();qbitBrowserCloseSidePanel();qbitBrowserTabs=[];qbitBrowserView=null;qbitBrowserWindow=null;qbitBrowserActiveTabId=null;qbitBrowserReady=false;qbitBrowserChromeHeight=QBIT_BROWSER_TOOLBAR_HEIGHT;qbitBrowserPrivatePartition=null;});
- qbitBrowserWindow.loadFile(path.join(__dirname,"browser-window.html"));
- qbitBrowserWindow.once("ready-to-show",async()=>{try{await qbitBrowserLoadSavedExtensions();}catch(error){console.warn("[QBIT Browser] Error cargando extensiones:",error?.message||error);}qbitBrowserCreateTab(raw||QBIT_BROWSER_HOME,true);qbitBrowserBounds();qbitBrowserWindow?.show();});
- return qbitBrowserWindow;
-}
+// ── QBIT Browser ────────────────────────────────────────────────────────────
+// El navegador integrado vive en windows/electron/browser/ (pestañas, descargas,
+// extensiones de Chrome Web Store, menús, páginas internas qbit://, etc.).
+const qbitBrowser = createQbitBrowser({ getAppRoot: () => getAppRoot(), classroomConnect: () => qbitClassroomConnect() });
 async function askBrowserAI(message){
  if(typeof message!=="string"||!message.trim()||message.length>12000)throw new Error("Mensaje no válido.");
- // La IA de QBIT Browser no depende de la pestaña visible: puede atender desde
- // cualquier pestaña de proveedor ya abierta, incluso si otra pestaña está seleccionada.
- const candidates=qbitBrowserTabs
-  .filter(tab=>tab?.view?.webContents&&!tab.view.webContents.isDestroyed()&&qbitBrowserProvider(tab.view.webContents.getURL()))
-  .sort((a,b)=>Number(b.id===qbitBrowserActiveTabId)-Number(a.id===qbitBrowserActiveTabId));
- for(const tab of candidates){
-  const w=tab.view.webContents;
-  if(w.isLoading())continue;
-  if(!tab.aiReady)await qbitBrowserInitAI(tab);
-  if(!tab.aiReady||w.isDestroyed()||w.isLoading())continue;
-  const provider=qbitBrowserProvider(w.getURL());
-  if(!provider)continue;
-  const id=require("node:crypto").randomUUID();
-  return await new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>{qbitBrowserAiPending.delete(id);reject(new Error("La IA sigue procesando la consulta. El mensaje no se perdió; esperá un poco más y revisá la pestaña del proveedor."));},900000);
-   qbitBrowserAiPending.set(id,{resolve,reject,timer,provider});
-   try{w.send("qbit:browser-ai-prompt",{id,message:message.slice(0,12000)});}
-   catch(error){clearTimeout(timer);qbitBrowserAiPending.delete(id);reject(error);}
-  });
- }
- if(connectorSocket&&connectorSocket.readyState===WebSocket.OPEN){
-  const id=require("node:crypto").randomUUID();
-  return await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{connectorPending.delete(id);reject(new Error("La IA todavía no terminó de responder. El mensaje se envió; revisá la conversación en la pestaña del proveedor y volvé a intentar si hace falta."));},900000);connectorPending.set(id,{resolve,reject,timer});try{connectorSocket.send(JSON.stringify({type:"dispatch_ai",id,provider:"auto",message:message.slice(0,12000)}));}catch(error){clearTimeout(timer);connectorPending.delete(id);reject(new Error("Se perdió la conexión con la extensión de IA: "+(error?.message||error)));}});
+ // 1) Una pestaña de IA abierta en QBIT Browser (aunque no sea la pestaña visible).
+ const fromTab=await qbitBrowser.askAI(message);
+ if(fromTab)return fromTab;
+ // 2) QBIT Extension conectada (la integrada en QBIT Browser o la de Chrome/Edge).
+ const socket=pickConnectorSocket();
+ if(socket){
+  const id=crypto.randomUUID();
+  return await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{connectorPending.delete(id);reject(new Error("La IA todavía no terminó de responder. El mensaje se envió; revisá la conversación en la pestaña del proveedor y volvé a intentar si hace falta."));},900000);connectorPending.set(id,{resolve,reject,timer});try{socket.send(JSON.stringify({type:"dispatch_ai",id,provider:"auto",message:message.slice(0,12000)}));}catch(error){clearTimeout(timer);connectorPending.delete(id);reject(new Error("Se perdió la conexión con la extensión de IA: "+(error?.message||error)));}});
  }
  throw new Error("No hay una pestaña de IA lista en QBIT Browser ni una extensión conectada. Abrí ChatGPT, Gemini, Claude, DeepSeek o Qwen y esperá a que termine de cargar.");
 }
-
-async function qbitBrowserAiControl(task){
- const instruction=String(task||"").trim();
- if(!instruction||instruction.length>4000)throw new Error("Escribí una instrucción de hasta 4000 caracteres.");
- if(!qbitBrowserWindow||qbitBrowserWindow.isDestroyed())createQbitBrowser(QBIT_BROWSER_HOME);
- const history=[];
- for(let step=0;step<8;step++){
-  const page=await executeQbitBrowserAction({action:"read_page"}).catch(error=>({ok:false,message:error.message}));
-  const prompt=[
-   "Sos el agente de control de QBIT Browser. Tu trabajo es ejecutar la instrucción del usuario en la pestaña activa del navegador.",
-   "Respondé en español. Analizá el contenido actual de la página y elegí el siguiente paso.",
-   "Para ejecutar una acción, devolvé EXACTAMENTE un bloque de código qbit con JSON válido y sin texto adicional. Ejemplos:",
-   "```qbit",
-   '{"action":"navigate","url":"https://example.com"}',
-   "```",
-   "```qbit",
-   '{"action":"click","text":"Iniciar sesión"}',
-   "```",
-   "Acciones disponibles: read_page, navigate(url), back, forward, reload, new_tab(url opcional), list_tabs, select_tab(id), close_tab(id opcional), click(text o selector), type(text, selector opcional), scroll(direction up/down, amount 100-2000), press(key ENTER/ESCAPE/TAB/ARROWDOWN/ARROWUP/ARROWLEFT/ARROWRIGHT/HOME/END/SPACE).",
-   "Podés devolver una sola acción por turno. Después recibís el resultado y la página actualizada. Máximo 8 acciones.",
-   "No inventes que una acción se completó: esperá el resultado. Si falta información o necesitás autorización del usuario para algo sensible, preguntá en texto normal sin bloque qbit.",
-   "No envíes formularios de compra, pagos, eliminación de cuentas ni mensajes/publicaciones a terceros sin pedir confirmación explícita.",
-   "Cuando termines, respondé en texto normal, breve y claro, sin bloque qbit.",
-   "",
-   "INSTRUCCIÓN DEL USUARIO:",
-   instruction,
-   "",
-   "PASOS YA REALIZADOS:",
-   history.length?history.join("\n"):"Ninguno.",
-   "",
-   "PESTAÑA ACTUAL:",
-   page.message||"No se pudo leer el contenido de la página."
-  ].join("\n");
-  const response=await askBrowserAI(prompt);
-  const answer=String(response?.answer||"").trim();
-  const match=answer.match(/```qbit\s*([\s\S]*?)```/i);
-  if(!match)return{ok:true,provider:response?.provider||"IA",message:answer||"La IA terminó sin devolver texto.",steps:step};
-  let command;
-  try{command=JSON.parse(match[1].trim());}catch{throw new Error("La IA devolvió una acción qbit con JSON inválido.");}
-  if(!command||typeof command!=="object"||Array.isArray(command)||typeof command.action!=="string")throw new Error("La IA devolvió una acción sin formato válido.");
-  const result=await executeQbitBrowserAction(command);
-  history.push("Acción "+(step+1)+": "+command.action+" → "+(result?.message||"completada"));
- }
- return{ok:true,provider:"IA",message:"Llegué al límite de 8 acciones. Revisá la pestaña actual para continuar.",steps:8};
-}
-async function executeQbitBrowserAction(p={}){
- const action=String(p.action||"").toLowerCase();
- if(!qbitBrowserWindow||qbitBrowserWindow.isDestroyed())createQbitBrowser(QBIT_BROWSER_HOME);
- const active=()=>qbitBrowserTabs.find(t=>t.id===qbitBrowserActiveTabId);
- if(action==="new_tab"){qbitBrowserCreateTab(p.url||QBIT_BROWSER_HOME,true);return{ok:true,message:"Nueva pestaña abierta."};}
- if(action==="navigate"){
-  const url=qbitBrowserUrl(p.url||p.text||"");
-  if(!active())qbitBrowserCreateTab(url,true);else await qbitBrowserLoad(active().view,url);
-  return{ok:true,message:"Navegando a "+url};
- }
- if(action==="select_tab"){if(!qbitBrowserActivate(String(p.id||"")))throw new Error("No existe esa pestaña.");return{ok:true,message:"Pestaña seleccionada."};}
- if(action==="close_tab"){const tab=active();if(!tab)throw new Error("No hay una pestaña activa.");qbitBrowserCloseTab(String(p.id||tab.id));return{ok:true,message:"Pestaña cerrada."};}
- const tab=active();if(!tab||tab.view.webContents.isDestroyed())throw new Error("Primero abrí QBIT Browser.");
- const w=tab.view.webContents;
- const waitForLoad=async()=>{if(!w.isLoading())return;await new Promise(resolve=>{const timer=setTimeout(resolve,20000);w.once("did-stop-loading",()=>{clearTimeout(timer);resolve();});});};
- if(["read_page","click","type","scroll","press"].includes(action))await waitForLoad();
- if(action==="back"){if(w.canGoBack())w.goBack();return{ok:true,message:"Volviendo a la página anterior."};}
- if(action==="forward"){if(w.canGoForward())w.goForward();return{ok:true,message:"Avanzando a la página siguiente."};}
- if(action==="reload"){w.reload();return{ok:true,message:"Página recargada."};}
- if(action==="read_page"){
-  const page=await w.executeJavaScript("(()=>({title:document.title,url:location.href,text:(document.body?.innerText||'').slice(0,11000),links:[...document.querySelectorAll('a[href]')].slice(0,35).map(a=>({text:(a.innerText||a.getAttribute('aria-label')||'').trim().slice(0,100),url:a.href})).filter(x=>x.text||x.url),buttons:[...document.querySelectorAll('button,[role=button],input[type=submit]')].slice(0,35).map(b=>(b.innerText||b.getAttribute('aria-label')||b.value||'').trim().slice(0,80)).filter(Boolean)}))()",true);
-  return{ok:true,message:["Página: "+page.title,"URL: "+page.url,"","Contenido:",page.text,"","Enlaces: "+JSON.stringify(page.links),"","Botones: "+JSON.stringify(page.buttons)].join(String.fromCharCode(10))};
- }
- if(action==="click"){
-  const target=String(p.text||p.target||"").trim().toLocaleLowerCase("es");
-  const selector=typeof p.selector==="string"?p.selector.slice(0,240):"";
-  const script="(()=>{let el=null;try{if("+JSON.stringify(selector)+")el=document.querySelector("+JSON.stringify(selector)+")}catch{};if(!el&&"+JSON.stringify(target)+"){const n="+JSON.stringify(target)+";const all=[...document.querySelectorAll('a,button,[role=button],input[type=submit],summary')];el=all.find(x=>(x.innerText||x.getAttribute('aria-label')||x.value||'').trim().toLocaleLowerCase('es')===n)||all.find(x=>(x.innerText||x.getAttribute('aria-label')||x.value||'').trim().toLocaleLowerCase('es').includes(n))};if(!el)return{ok:false,error:'No encontré ese control en la página.'};el.scrollIntoView({block:'center',inline:'center'});el.click();return{ok:true,label:(el.innerText||el.getAttribute('aria-label')||el.value||'control').trim().slice(0,120)}})()";
-  return await w.executeJavaScript(script,true).then(r=>r?.ok?{ok:true,message:"Clic realizado en: "+(r.label||target)}:{ok:false,message:r?.error||"No se pudo hacer clic."});
- }
- if(action==="type"){
-  const text=String(p.text||"").slice(0,5000),selector=typeof p.selector==="string"?p.selector.slice(0,240):"";
-  if(!text)throw new Error("No hay texto para escribir.");
-  const script="(()=>{let el=null;try{if("+JSON.stringify(selector)+")el=document.querySelector("+JSON.stringify(selector)+")}catch{};if(!el){const a=document.activeElement;if(a&&((a.tagName==='TEXTAREA')||(a.tagName==='INPUT'&&['text','search','email','url','tel'].includes((a.type||'text').toLowerCase()))||a.isContentEditable))el=a;}if(!el)el=[...document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],input[type=email],[contenteditable=true],[role=textbox]')].find(x=>x.getClientRects().length&&!x.disabled);if(!el)return{ok:false,error:'No encontré un campo de texto visible.'};if(el.tagName==='INPUT'&&['password','file','hidden'].includes((el.type||'').toLowerCase()))return{ok:false,error:'No escribo en campos de contraseña ni en controles de archivos.'};if(el.disabled)return{ok:false,error:'El campo está deshabilitado.'};if(el.tagName==='INPUT'||el.tagName==='TEXTAREA'){const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;if(setter)setter.call(el,"+JSON.stringify(text)+");else el.value="+JSON.stringify(text)+";}else{el.focus();el.textContent="+JSON.stringify(text)+";}el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:"+JSON.stringify(text)+"}));el.dispatchEvent(new Event('change',{bubbles:true}));el.focus();return{ok:true,message:'Texto escrito en el campo.'}})()";
-  return await w.executeJavaScript(script,true).then(r=>r?.ok?{ok:true,message:"Texto escrito en el campo."}:{ok:false,message:r?.error||"No se pudo escribir."});
- }
- if(action==="scroll"){
-  const direction=String(p.direction||"down").toLowerCase()==="up"?-1:1;
-  const amount=Math.max(100,Math.min(2000,Math.round(Number(p.amount)||650)))*direction;
-  await w.executeJavaScript("window.scrollBy({top:"+amount+",behavior:'smooth'})",true);
-  return{ok:true,message:"Página desplazada."};
- }
- if(action==="press"){
-  const allowed={ENTER:"ENTER",ESCAPE:"ESC",TAB:"TAB",ARROWDOWN:"DOWN",ARROWUP:"UP",ARROWLEFT:"LEFT",ARROWRIGHT:"RIGHT",HOME:"HOME",END:"END",SPACE:"SPACE"};
-  const key=allowed[String(p.key||"").toUpperCase()];if(!key)throw new Error("Tecla no permitida.");
-  w.focus();w.sendInputEvent({type:"keyDown",keyCode:key});w.sendInputEvent({type:"keyUp",keyCode:key});
-  return{ok:true,message:"Tecla "+key+" enviada."};
- }
- if(action==="list_tabs"){const tabs=qbitBrowserTabs.map(t=>({id:t.id,title:t.view.webContents.getTitle(),url:t.view.webContents.getURL(),active:t.id===qbitBrowserActiveTabId}));return{ok:true,message:"Pestañas abiertas: "+JSON.stringify(tabs)};}
- throw new Error("Acción del navegador no reconocida.");
-}
-ipcMain.handle("qbit:browser-ai-control",async(e,task)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");return qbitBrowserAiControl(task);});
-ipcMain.handle("qbit:browser-action",async(e,p={})=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return executeQbitBrowserAction(p);});
-ipcMain.handle("qbit:browser-extensions-menu",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");qbitBrowserShowExtensionsMenu();return{ok:true};});
-ipcMain.handle("qbit:browser-extension-install-url",async(e,url)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");return qbitBrowserInstallExtensionFromUrl(url);});
-ipcMain.handle("qbit:browser-sidepanel-close",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");qbitBrowserCloseSidePanel();return{ok:true};});
-ipcMain.handle("qbit:browser-open",(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");createQbitBrowser(url||QBIT_BROWSER_HOME);return{ok:true};});
-ipcMain.handle("qbit:browser-chrome-height",(e,height)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");const next=Number(height);if(!Number.isFinite(next)||next<QBIT_BROWSER_TOOLBAR_HEIGHT||next>420)throw new Error("Altura de navegador no válida.");qbitBrowserChromeHeight=Math.round(next);qbitBrowserBounds();return{ok:true,height:qbitBrowserChromeHeight};});
-ipcMain.handle("qbit:browser-panel-open",(e,p={})=>{
- if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");
- const type=["history","downloads","bookmarks","menu"].includes(p.type)?p.type:"menu";
- qbitBrowserShowPanel(type,p.data&&typeof p.data==="object"?p.data:{});
- return{ok:true};
-});
-ipcMain.handle("qbit:browser-panel-action",async(e,action)=>{
- if(!qbitBrowserPanelView||e.sender!==qbitBrowserPanelView.webContents)throw new Error("No autorizado.");
- const a=typeof action==="string"?{kind:action}:action||{},kind=String(a.kind||"");
- if(kind==="close"){qbitBrowserClosePanel();return{ok:true};}
- if(kind==="open-url"){const tab=qbitBrowserTab(qbitBrowserView);if(tab)await qbitBrowserLoad(tab.view,qbitBrowserUrl(String(a.url||"")));qbitBrowserClosePanel();return{ok:true};}
- if(kind==="download-open"||kind==="download-show"){const d=qbitBrowserDownloads.find(x=>x.id===String(a.id||""));if(!d||!d.path)throw new Error("No se encontró el archivo.");if(kind==="download-open"){if(d.state!=="completed")throw new Error("La descarga todavía no está lista.");const err=await shell.openPath(d.path);if(err)throw new Error(err);}else shell.showItemInFolder(d.path);return{ok:true};}
- if(kind==="download-clear"){for(let i=qbitBrowserDownloads.length-1;i>=0;i--)if(["completed","cancelled","interrupted"].includes(qbitBrowserDownloads[i].state))qbitBrowserDownloads.splice(i,1);qbitBrowserPublishDownloads();qbitBrowserShowPanel("downloads");return{ok:true};}
- if(["history","clear-history","history-toggle","bookmarks","bookmarks-manage"].includes(kind)){qbitBrowserWindow.webContents.send("qbit:browser-panel-command",kind);if(kind!=="history")qbitBrowserClosePanel();return{ok:true};}
- qbitBrowserClosePanel();
- if(kind==="new"){qbitBrowserCreateTab(QBIT_BROWSER_HOME,true);return{ok:true};}
- if(kind==="private"){qbitBrowserCreateTab(QBIT_BROWSER_HOME,true,true);return{ok:true};}
- if(kind==="reopen"){const url=qbitBrowserRecentlyClosed.shift();if(url)qbitBrowserCreateTab(url,true);return{ok:true};}
- if(kind==="downloads"){qbitBrowserShowPanel("downloads");return{ok:true};}
- if(["save","print","zoom-in","zoom-out","zoom-reset","fullscreen","translate","qr","devtools","clear-site-data"].includes(kind)){qbitBrowserWindow.webContents.send("qbit:browser-panel-command",kind);return{ok:true};}
- throw new Error("Acción desconocida.");
-});
-ipcMain.handle("qbit:browser-navigate",(e,url)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents||!qbitBrowserView)throw new Error("No autorizado.");const target=qbitBrowserUrl(url);return qbitBrowserLoad(qbitBrowserView,target).then(()=>({ok:true}));});
-ipcMain.handle("qbit:browser-back",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents||!qbitBrowserView)throw new Error("No autorizado.");if(qbitBrowserView.webContents.canGoBack())qbitBrowserView.webContents.goBack();return qbitBrowserState();});
-ipcMain.handle("qbit:browser-forward",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents||!qbitBrowserView)throw new Error("No autorizado.");if(qbitBrowserView.webContents.canGoForward())qbitBrowserView.webContents.goForward();return qbitBrowserState();});
-ipcMain.handle("qbit:browser-reload",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents||!qbitBrowserView)throw new Error("No autorizado.");qbitBrowserView.webContents.reload();return{ok:true};});
-ipcMain.handle("qbit:browser-stop",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents||!qbitBrowserView)throw new Error("No autorizado.");qbitBrowserView.webContents.stop();return{ok:true};});
-ipcMain.handle("qbit:browser-find",(e,p)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents||!qbitBrowserView)throw new Error("No autorizado.");const text=String(p?.text||"").slice(0,300);if(!text){qbitBrowserView.webContents.stopFindInPage("clearSelection");return{ok:true};}const requestId=qbitBrowserView.webContents.findInPage(text,{forward:p?.forward!==false,findNext:!!p?.findNext});return{ok:true,requestId};});
-ipcMain.handle("qbit:browser-find-clear",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents||!qbitBrowserView)throw new Error("No autorizado.");qbitBrowserView.webContents.stopFindInPage("clearSelection");return{ok:true};});
-ipcMain.handle("qbit:browser-new-tab",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");qbitBrowserCreateTab(QBIT_BROWSER_HOME,true);return qbitBrowserState();});
-ipcMain.handle("qbit:browser-reopen-tab",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");const url=qbitBrowserRecentlyClosed.shift();if(url)qbitBrowserCreateTab(url,true);return qbitBrowserState();});
-ipcMain.handle("qbit:browser-select-tab",(e,id)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");if(!qbitBrowserActivate(String(id)))throw new Error("La pestaña ya no existe.");return qbitBrowserState();});
-ipcMain.handle("qbit:browser-close-tab",(e,id)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");qbitBrowserCloseTab(String(id));return qbitBrowserState();});
-ipcMain.handle("qbit:browser-private-tab",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");qbitBrowserCreateTab(QBIT_BROWSER_HOME,true,true);return qbitBrowserState();});
-ipcMain.handle("qbit:browser-command",async(e,action)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");const tab=qbitBrowserTab(qbitBrowserView),w=tab?.view.webContents;if(!w||w.isDestroyed())throw new Error("No hay una pestaña activa.");switch(String(action||"")){case"print":w.print({silent:false,printBackground:true});return{ok:true};case"hard-reload":w.reloadIgnoringCache();return{ok:true};case"zoom-in":w.setZoomFactor(Math.min(3,(w.getZoomFactor()||1)+.1));break;case"zoom-out":w.setZoomFactor(Math.max(.5,(w.getZoomFactor()||1)-.1));break;case"zoom-reset":w.setZoomFactor(1);break;case"save-page":{const suggested=(w.getTitle()||"pagina").replace(/[\\/:*?\"<>|]/g,"_").slice(0,80)+".html";const pick=await dialog.showSaveDialog(qbitBrowserWindow,{title:"Guardar página",defaultPath:path.join(app.getPath("downloads"),suggested),filters:[{name:"Página web completa",extensions:["html"]}]});if(pick.canceled||!pick.filePath)return{ok:false,canceled:true};await w.savePage(pick.filePath,"HTMLComplete");return{ok:true,path:pick.filePath};}case"clear-cache":await w.session.clearCache();return{ok:true};case"clear-site-data":{const answer=await dialog.showMessageBox(qbitBrowserWindow,{type:"warning",title:"Borrar datos de sitios",message:"¿Querés borrar cookies y datos de los sitios?",detail:"Esto puede cerrar tus sesiones en páginas web. Los favoritos y el historial de QBIT no se borran.",buttons:["Borrar datos","Cancelar"],defaultId:1,cancelId:1});if(answer.response!==0)return{ok:false,canceled:true};await w.session.clearStorageData({storages:["cookies","localstorage","indexdb","serviceworkers","cachestorage"]});await w.session.clearCache();const permissionPartition=tab?.privateMode?qbitBrowserPrivatePartition:QBIT_BROWSER_PARTITION;if(permissionPartition)qbitBrowserPermissionsByPartition.delete(permissionPartition);return{ok:true};}case"fullscreen":qbitBrowserWindow.setFullScreen(!qbitBrowserWindow.isFullScreen());return{ok:true};case"devtools":w.openDevTools({mode:"detach"});return{ok:true};case"qr":{const u=w.getURL();if(!/^https?:/i.test(u))throw new Error("No hay una página web para crear el QR.");qbitBrowserCreateTab("https://api.qrserver.com/v1/create-qr-code/?size=320x320&data="+encodeURIComponent(u),true,tab?.privateMode);return{ok:true};}default:throw new Error("Acción del navegador desconocida.");}qbitBrowserState();return{ok:true,zoomFactor:w.getZoomFactor()};});
-ipcMain.handle("qbit:browser-tab-action",(e,p={})=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");const t=qbitBrowserTabs.find(x=>x.id===String(p.id||""));if(!t)throw new Error("La pestaña ya no existe.");const w=t.view.webContents;switch(String(p.action||"")){case"mute":w.setAudioMuted(!w.isAudioMuted());qbitBrowserState();return{muted:w.isAudioMuted()};case"close-others":for(const x of [...qbitBrowserTabs])if(x.id!==t.id)qbitBrowserCloseTab(x.id);qbitBrowserActivate(t.id);return{ok:true};case"reload":w.reload();return{ok:true};case"devtools":w.openDevTools({mode:"detach"});return{ok:true};default:throw new Error("Acción desconocida.");}});
-ipcMain.handle("qbit:browser-downloads-get",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");return qbitBrowserDownloads.map(({item,...x})=>x).slice().reverse();});
-ipcMain.handle("qbit:browser-download-open",async(e,id)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");const d=qbitBrowserDownloads.find(x=>x.id===String(id));if(!d||d.state!=="completed"||!d.path)throw new Error("La descarga todavía no está lista.");const err=await shell.openPath(d.path);if(err)throw new Error(err);return{ok:true};});
-ipcMain.handle("qbit:browser-download-show",(e,id)=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");const d=qbitBrowserDownloads.find(x=>x.id===String(id));if(!d||!d.path)throw new Error("No se encontró el archivo descargado.");shell.showItemInFolder(d.path);return{ok:true};});
-ipcMain.handle("qbit:browser-download-clear",e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");for(let i=qbitBrowserDownloads.length-1;i>=0;i--)if(["completed","cancelled","interrupted"].includes(qbitBrowserDownloads[i].state))qbitBrowserDownloads.splice(i,1);qbitBrowserPublishDownloads();return{ok:true};});
-ipcMain.handle("qbit:classroom-connect",async e=>{if(!qbitBrowserWindow||e.sender!==qbitBrowserWindow.webContents)throw new Error("No autorizado.");return qbitClassroomConnect();});
-ipcMain.on("qbit:browser-ai-result",(e,p)=>{const tab=qbitBrowserTabs.find(t=>t.view.webContents===e.sender);if(!tab||!p||typeof p.id!=="string")return;const x=qbitBrowserAiPending.get(p.id);if(!x)return;clearTimeout(x.timer);qbitBrowserAiPending.delete(p.id);if(p.ok&&typeof p.answer==="string")x.resolve({answer:p.answer,provider:String(p.provider||x.provider)});else x.reject(new Error(String(p.error||"La IA no pudo responder.")));});
+ipcMain.handle("qbit:browser-action",async(e,p={})=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.executeAction(p);});
+ipcMain.handle("qbit:browser-open",async(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");await qbitBrowser.open(typeof url==="string"?url:"");return{ok:true};});
+ipcMain.handle("qbit:browser-ai-control",async(e,task)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.aiControl(task,askBrowserAI);});
 
 // Captura de pantalla para Remote Desktop. Nunca se concede automáticamente:
 // el usuario debe elegir una pantalla en un diálogo nativo de Windows.
@@ -1107,7 +451,7 @@ function createWindow(show = true) {
     width: 1180, height: 820, minWidth: 760, minHeight: 560,
     backgroundColor: "#07111f", title: "QBIT — Asistente personal",
     show: false,
-    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true }
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("https://") || url.startsWith("http://")) shell.openExternal(url).catch(() => {});
@@ -1123,10 +467,6 @@ function createWindow(show = true) {
     }
   });
   mainWindow.on("closed", () => {
-  for(const p of qbitBrowserAiPending.values()){clearTimeout(p.timer);p.reject(new Error("QBIT se cerró."));}
-  qbitBrowserAiPending.clear();
-  for(const t of qbitBrowserTabs){try{mainWindow?.contentView?.removeChildView(t.view);t.view.webContents.close();}catch{}}
-  qbitBrowserTabs=[];qbitBrowserView=null;qbitBrowserWindow=null;qbitBrowserActiveTabId=null;qbitBrowserReady=false;
   mainWindow = null;
 });
   mainWindow.loadFile(path.join(getAppRoot(), "index.html"));
@@ -1189,7 +529,8 @@ function createPetWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      backgroundThrottling: false
     }
   });
   petWindow.setAlwaysOnTop(true, "floating");
@@ -1386,7 +727,7 @@ function createPetCursorWindow() {
     frame: false, transparent: true, backgroundColor: "#00000000",
     hasShadow: false, resizable: false, movable: false, focusable: false,
     skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, show: false,
-    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true }
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   petCursorWindow.setAlwaysOnTop(true, "screen-saver");
   petCursorWindow.setIgnoreMouseEvents(true, { forward: true });
@@ -2096,12 +1437,9 @@ ipcMain.handle("qbit:automation", async (_event, taskName) => {
 });
 
 app.whenReady().then(() => {
-  protocol.handle("qbit", request => {
-    let valid=false;
-    try{valid=qbitBrowserIsCanonicalHomeUrl(request.url);}catch{}
-    if(!valid)return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
-    return new Response(qbitBrowserHomeHtml(),{status:200,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
-  });
+  protocol.handle("qbit", request => qbitBrowser.serveInternal(request));
+  // QBIT Browser se prepara en segundo plano (extensiones, QBIT Extension integrada).
+  qbitBrowser.init().catch(error=>console.error("[QBIT Browser] No se pudo iniciar:",error));
   app.setAppUserModelId("com.gotti23b.qbit");
   setupDisplayCapture();
   startConnectorServer().catch(error=>console.warn("[QBIT] No se pudo iniciar el puente local automáticamente:",error.message||error));
