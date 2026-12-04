@@ -422,7 +422,8 @@ app.whenReady().then(async () => {
     const labels = menuLabels();
     for (const l of ["Abrir el enlace en una pestaña nueva", "Abrir el enlace en una ventana nueva", "Abrir el enlace en una ventana privada", "Guardar enlace como…", "Copiar dirección del enlace", "Inspeccionar"]) if (!labels.includes(l)) throw new Error("Falta " + l);
     clickMenuItem("Copiar dirección del enlace");
-    if (require("electron").clipboard.readText() !== BASE + "/page/3") throw new Error("No se copió");
+    await wait(150);
+    if (await require("electron").clipboard.readText() !== BASE + "/page/3") throw new Error("No se copió");
     clickMenuItem("Abrir el enlace en una pestaña nueva");
     await waitFor(() => win.tabs.some(t => t.url === BASE + "/page/3"), "pestaña del enlace");
     b.closeTab(win.tabs.find(t => t.url === BASE + "/page/3"), { force: true });

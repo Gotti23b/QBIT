@@ -4,6 +4,8 @@
 const { Menu, MenuItem, clipboard, nativeImage } = require("electron");
 const U = require("./url.cjs");
 
+// En Electron 45 el portapapeles es asíncrono.
+const copy = text => Promise.resolve(clipboard.writeText(String(text || ""))).catch(() => {});
 const truncate = (s, n = 32) => { const v = String(s || "").replace(/\s+/g, " ").trim(); return v.length > n ? v.slice(0, n - 1) + "…" : v; };
 
 class Menus {
@@ -68,9 +70,9 @@ class Menus {
         { label: "Abrir el enlace en una ventana privada", click: () => b.openInNewWindow(params.linkURL, { private: true }) },
         { type: "separator" },
         { label: "Guardar enlace como…", click: () => b.downloadUrl(tab, params.linkURL, { ask: true }) },
-        { label: "Copiar dirección del enlace", click: () => clipboard.writeText(params.linkURL) }
+        { label: "Copiar dirección del enlace", click: () => copy(params.linkURL) }
       );
-      if (params.linkText && !hasImage) items.push({ label: "Copiar texto del enlace", click: () => clipboard.writeText(params.linkText) });
+      if (params.linkText && !hasImage) items.push({ label: "Copiar texto del enlace", click: () => copy(params.linkText) });
       items.push({ type: "separator" });
     }
 
@@ -79,7 +81,7 @@ class Menus {
         { label: "Abrir imagen en una pestaña nueva", click: () => win.createTab({ url: params.srcURL, active: false, opener: tab }) },
         { label: "Guardar imagen como…", click: () => b.downloadUrl(tab, params.srcURL, { ask: true }) },
         { label: "Copiar imagen", click: () => wc.copyImageAt(params.x, params.y) },
-        { label: "Copiar dirección de la imagen", click: () => clipboard.writeText(params.srcURL) },
+        { label: "Copiar dirección de la imagen", click: () => copy(params.srcURL) },
         { label: "Buscar imagen con Google Lens", enabled: /^https?:/i.test(params.srcURL), click: () => win.createTab({ url: "https://lens.google.com/uploadbyurl?url=" + encodeURIComponent(params.srcURL), active: true, opener: tab }) },
         { type: "separator" }
       );
@@ -99,7 +101,7 @@ class Menus {
         { type: "separator" },
         { label: media === "video" ? "Abrir video en una pestaña nueva" : "Abrir audio en una pestaña nueva", click: () => win.createTab({ url: params.srcURL, active: false, opener: tab }) },
         { label: media === "video" ? "Guardar video como…" : "Guardar audio como…", enabled: !!f.canSave || /^https?:/i.test(params.srcURL), click: () => b.downloadUrl(tab, params.srcURL, { ask: true }) },
-        { label: media === "video" ? "Copiar dirección del video" : "Copiar dirección del audio", click: () => clipboard.writeText(params.srcURL) },
+        { label: media === "video" ? "Copiar dirección del video" : "Copiar dirección del audio", click: () => copy(params.srcURL) },
         { type: "separator" }
       );
     }
@@ -178,8 +180,8 @@ class Menus {
     this.popup(template, window);
   }
 
-  shellContextMenu(window, params) {
-    const text = clipboard.readText().trim();
+  async shellContextMenu(window, params) {
+    const text = String(await Promise.resolve(clipboard.readText()).catch(() => "")).trim();
     const extra = [];
     if (params.isEditable) {
       extra.push({ label: text && (U.isWebUrl(text) || /^[\w-]+(\.[\w-]+)+/.test(text)) ? "Pegar e ir a " + truncate(text, 24) : "Pegar y buscar", enabled: !!text, click: () => this.browser.navigateFromShell(window, text) });
@@ -228,7 +230,7 @@ class Menus {
         { label: "Abrir en una ventana privada", click: () => b.openInNewWindow(node.url, { private: true }) },
         { type: "separator" },
         { label: "Editar…", click: () => b.editBookmark(window, node.id) },
-        { label: "Copiar dirección", click: () => clipboard.writeText(node.url) },
+        { label: "Copiar dirección", click: () => copy(node.url) },
         { label: "Eliminar", click: () => b.bookmarks.remove(node.id) }
       );
     } else if (node?.type === "folder") {

@@ -1424,7 +1424,8 @@ ipcMain.handle("qbit:audio-devices",async()=>{const raw=await runWindowsCommand(
 
 ipcMain.handle("qbit:clipboard-write", async (_event, value) => {
   if (typeof value !== "string" || !value.length || value.length > 20000) throw new Error("El texto debe tener entre 1 y 20.000 caracteres.");
-  clipboard.writeText(value);
+  // En Electron 45 el portapapeles es asíncrono.
+  await clipboard.writeText(value);
   return { ok: true, message: "Texto copiado al portapapeles." };
 });
 

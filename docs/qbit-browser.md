@@ -1,4 +1,4 @@
-# QBIT Browser (v1.6.63)
+# QBIT Browser (v1.6.64)
 
 Navegador integrado de QBIT Desktop, reconstruido desde cero. Vive en `windows/electron/browser/`
 y se conecta con el resto de QBIT solo a través de `main.cjs` (abrir el navegador, acciones del
@@ -71,6 +71,14 @@ agente y consultas de IA).
 - Sesión: "Continuar donde lo dejaste", tamaño y posición de la ventana.
 - Atajos de teclado de Chrome, funcionan con el foco en la página o en la barra.
 - Migración automática de los favoritos e historial de la versión anterior.
+
+**Inicio de sesión de Google (v1.6.64)**
+- Motor actualizado a Electron 45 (Chromium 156). Con Electron 35 (Chromium 134, de 2025) Google
+  rechazaba el acceso con "Es posible que este navegador o la app no sean seguros".
+- El agente de usuario es el de Chromium sin la marca "Electron", igual en los encabezados HTTP,
+  en JavaScript y en las solicitudes internas (íconos de sitios). Si no coinciden, Google lo toma
+  como un navegador incorporado o automatizado.
+- En Electron 45 el portapapeles es asíncrono: se adaptaron sus usos en QBIT.
 
 ## Datos
 

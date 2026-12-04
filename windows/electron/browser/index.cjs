@@ -103,6 +103,10 @@ class QbitBrowser extends EventEmitter {
     // Agente de usuario igual al de Chrome: algunos sitios (Google, por ejemplo) bloquean "Electron".
     const ua = ses.getUserAgent().replace(/\sElectron\/\S+/i, "").replace(/\s(qbit-desktop|QBIT)\/\S+/gi, "");
     ses.setUserAgent(ua, "es-AR,es,en-US,en");
+    this.userAgent = ua;
+    // Las solicitudes internas de Chromium (por ejemplo, los íconos de los sitios) usan el agente
+    // de usuario general de la aplicación: también se quita "Electron" para que sea coherente.
+    if (/\sElectron\//i.test(app.userAgentFallback)) app.userAgentFallback = app.userAgentFallback.replace(/\sElectron\/\S+/i, "").replace(/\s(qbit-desktop|QBIT)\/\S+/gi, "");
     try { ses.setSpellCheckerEnabled(!!this.settings.spellcheck); } catch {}
     try { if (process.platform !== "darwin") ses.setSpellCheckerLanguages(this.validSpellLanguages(ses)); } catch {}
     this.permissions.attach(ses, { isPrivate });
@@ -1181,7 +1185,7 @@ QbitBrowser.prototype.overlayMethods = {
       case "cancel": d.cancel(id); break;
       case "retry": d.retry(id); break;
       case "remove": d.removeEntry(id); break;
-      case "copyLink": { const e = d.find(id); if (e) clipboard.writeText(e.url); break; }
+      case "copyLink": { const e = d.find(id); if (e) await clipboard.writeText(e.url); break; }
       case "all": win.closeOverlay(); this.openInternal(win, "downloads"); break;
       default: throw new Error("Acción desconocida.");
     }
@@ -1230,7 +1234,7 @@ QbitBrowser.prototype.overlayMethods = {
     this.toast(win, "Código QR guardado");
     return true;
   },
-  copyText(win, text) { clipboard.writeText(String(text || "")); return true; },
+  async copyText(win, text) { await clipboard.writeText(String(text || "")); return true; },
   switchTab(win, id) { const t = this.tabById(id); if (!t) throw new Error("La pestaña ya no existe."); win.closeOverlay(); t.window.activate(t); this.showWindow(t.window); return true; },
   closeTab(win, id) { const t = this.tabById(id); if (t) this.closeTab(t, { force: true }); return this.tabSearchItems(win); }
 };
@@ -1284,7 +1288,7 @@ QbitBrowser.prototype.pageMethods = {
       case "retry": d.retry(id); break;
       case "remove": d.removeEntry(id); break;
       case "delete": await d.deleteFile(id, tab.window.win); break;
-      case "copyLink": { const e = d.find(id); if (e) clipboard.writeText(e.url); break; }
+      case "copyLink": { const e = d.find(id); if (e) await clipboard.writeText(e.url); break; }
       default: throw new Error("Acción desconocida.");
     }
     return true;

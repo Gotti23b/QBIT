@@ -88,6 +88,9 @@ class Tab extends EventEmitter {
     this.destroyed = false;
     this.findResult = null;
     this.webContents.setBackgroundThrottling(false);
+    // El mismo agente de usuario en los encabezados HTTP y en JavaScript (sin "Electron"):
+    // si no coinciden, sitios como Google lo toman como un navegador inseguro o automatizado.
+    if (browser.userAgent) this.webContents.setUserAgent(browser.userAgent);
     this.attachEvents();
   }
 
