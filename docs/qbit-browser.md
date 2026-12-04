@@ -3,7 +3,7 @@
 El navegador de QBIT ahora vive en su propio repo: **[Gotti23b/QBIT-Browser](https://github.com/Gotti23b/QBIT-Browser)**.
 
 - QBIT Desktop lo incluye como dependencia (`qbit-browser` en `package.json`, apuntando a una versión
-  publicada, por ejemplo `github:Gotti23b/QBIT-Browser#v1.0.0`) y lo carga desde
+  publicada, por ejemplo `github:Gotti23b/QBIT-Browser#v1.1.0`) y lo carga desde
   `qbit-browser/src/index.cjs`. Para usar una versión nueva del navegador, se cambia esa referencia.
 - El mismo navegador también se instala como app independiente, con su propio instalador, ícono,
   actualizaciones y opción de navegador predeterminado.

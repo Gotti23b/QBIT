@@ -363,7 +363,10 @@ async function askBrowserAI(message){
  // 1) Una pestaña de IA abierta en QBIT Browser (aunque no sea la pestaña visible).
  const fromTab=await qbitBrowser.askAI(message);
  if(fromTab)return fromTab;
- // 2) QBIT Extension conectada (la integrada en QBIT Browser o la de Chrome/Edge).
+ // 2) Una pestaña de IA abierta en la app QBIT Browser, si está abierta.
+ const link=await connectStandalone();
+ if(link){try{const fromApp=await standaloneRequest(link,"ask_ai",{message},900000);if(fromApp)return fromApp;}catch{}}
+ // 3) QBIT Extension conectada (la integrada en QBIT Browser o la de Chrome/Edge).
  const socket=pickConnectorSocket();
  if(socket){
   const id=crypto.randomUUID();
@@ -371,7 +374,7 @@ async function askBrowserAI(message){
  }
  throw new Error("No hay una pestaña de IA lista en QBIT Browser ni una extensión conectada. Abrí ChatGPT, Gemini, Claude, DeepSeek o Qwen y esperá a que termine de cargar.");
 }
-qbitIpc.handle("qbit:browser-action",async(e,p={})=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.executeAction(p);});
+
 // QBIT Browser instalado como app aparte (repo Gotti23b/QBIT-Browser): si está, QBIT abre ese en
 // lugar del navegador de adentro. Su instalador lo registra en Windows como navegador.
 let standaloneBrowserCache={at:0,path:null};
@@ -385,8 +388,57 @@ function findStandaloneBrowser(){
   }));
   return query("HKCU").then(found=>found||query("HKLM")).then(found=>{standaloneBrowserCache={at:Date.now(),path:found};return found;});
 }
+// Conexión con la app QBIT Browser para que el agente del chat la maneje. La app publica su
+// puerto y una clave en control.json, dentro de su carpeta de datos (solo la lee esta cuenta).
+let standaloneLink=null;
+function readStandaloneControl(){
+  try{
+    const info=JSON.parse(fs.readFileSync(path.join(app.getPath("appData"),"QBIT Browser","control.json"),"utf8"));
+    if(!Number.isInteger(info.port)||typeof info.token!=="string")return null;
+    process.kill(info.pid,0);
+    return info;
+  }catch{return null;}
+}
+function openStandaloneSocket(info){
+  return new Promise(resolve=>{
+    const ws=new WebSocket("ws://127.0.0.1:"+info.port+"/qbit-control",{headers:{"x-qbit-token":info.token},maxPayload:4*1024*1024});
+    const timer=setTimeout(()=>{try{ws.terminate();}catch{}resolve(null);},5000);
+    ws.once("open",()=>{clearTimeout(timer);resolve(ws);});
+    ws.once("error",()=>{clearTimeout(timer);resolve(null);});
+    ws.once("unexpected-response",()=>{clearTimeout(timer);resolve(null);});
+  });
+}
+async function connectStandalone({launch=false}={}){
+  if(standaloneLink&&standaloneLink.ws.readyState===WebSocket.OPEN)return standaloneLink;
+  let info=readStandaloneControl();
+  if(!info&&launch){
+    const exe=await findStandaloneBrowser();
+    if(!exe)return null;
+    try{await new Promise((resolve,reject)=>{const child=spawn(exe,[],{detached:true,stdio:"ignore"});child.once("error",reject);child.once("spawn",()=>{child.unref();resolve();});});}catch{return null;}
+    for(let i=0;i<60&&!info;i++){await new Promise(r=>setTimeout(r,250));info=readStandaloneControl();}
+  }
+  if(!info)return null;
+  const ws=await openStandaloneSocket(info);
+  if(!ws)return null;
+  const link={ws,pending:new Map(),seq:0};
+  ws.on("message",raw=>{let m;try{m=JSON.parse(String(raw));}catch{return;}const p=link.pending.get(m.id);if(!p)return;link.pending.delete(m.id);clearTimeout(p.timer);p.resolve(m);});
+  ws.on("close",()=>{for(const p of link.pending.values()){clearTimeout(p.timer);p.reject(new Error("Se cerró QBIT Browser."));}link.pending.clear();if(standaloneLink===link)standaloneLink=null;});
+  ws.on("error",()=>{});
+  standaloneLink=link;
+  return link;
+}
+function standaloneRequest(link,type,payload,timeout=120000){
+  return new Promise((resolve,reject)=>{
+    const id="q"+(++link.seq);
+    const timer=setTimeout(()=>{link.pending.delete(id);reject(new Error("QBIT Browser no respondió a tiempo."));},timeout);
+    link.pending.set(id,{resolve,reject,timer});
+    try{link.ws.send(JSON.stringify({id,type,payload}));}catch(error){clearTimeout(timer);link.pending.delete(id);reject(error);}
+  }).then(m=>{if(!m.ok)throw new Error(m.error||"QBIT Browser no pudo hacerlo.");return m.result;});
+}
 // Abre una dirección (o una ventana) en QBIT Browser: la app aparte si está instalada, si no el de QBIT.
 async function openInBrowser(url){
+  const running=await connectStandalone();
+  if(running){try{await standaloneRequest(running,"open",{url:url||""});return{ok:true,app:"standalone"};}catch{}}
   const exe=await findStandaloneBrowser();
   if(exe){
     try{
@@ -398,9 +450,15 @@ async function openInBrowser(url){
   return{ok:true,app:"embedded"};
 }
 qbitIpc.handle("qbit:browser-open",async(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return openInBrowser(typeof url==="string"?url:"");});
-// El agente de IA (browser_control) maneja el navegador de QBIT: la app aparte no acepta control remoto.
-qbitIpc.handle("qbit:browser-open-embedded",async(e,url)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");await qbitBrowser.open(typeof url==="string"?url:"");return{ok:true,app:"embedded"};});
-qbitIpc.handle("qbit:browser-target",async e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");standaloneBrowserCache.at=0;return{standalone:!!(await findStandaloneBrowser())};});
+// Agente de IA del chat (browser_control): maneja la app QBIT Browser si está instalada (la abre si
+// hace falta); si no, el navegador de QBIT.
+qbitIpc.handle("qbit:browser-action",async(e,p={})=>{
+  if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");
+  const link=await connectStandalone({launch:true});
+  if(link)return standaloneRequest(link,"action",p&&typeof p==="object"?p:{});
+  return qbitBrowser.executeAction(p);
+});
+qbitIpc.handle("qbit:browser-target",async e=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");standaloneBrowserCache.at=0;return{standalone:!!(readStandaloneControl()||await findStandaloneBrowser())};});
 qbitIpc.handle("qbit:browser-ai-control",async(e,task)=>{if(!mainWindow||e.sender!==mainWindow.webContents)throw new Error("No autorizado.");return qbitBrowser.aiControl(task,askBrowserAI);});
 
 // Captura de pantalla para Remote Desktop. Nunca se concede automáticamente:

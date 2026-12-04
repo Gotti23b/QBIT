@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.3.9",
-    "qbit-browser": "github:Gotti23b/QBIT-Browser#v1.0.0",
+    "qbit-browser": "github:Gotti23b/QBIT-Browser#v1.1.0",
     "tesseract.js": "^6.0.1",
     "ws": "^8.18.0"
   },
