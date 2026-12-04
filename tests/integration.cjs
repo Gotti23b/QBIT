@@ -53,4 +53,4 @@ app.on('ready',()=>setTimeout(async()=>{
   console.log('INTEG\n'+out.join('\n'));
   app.exit(out.some(l=>l.startsWith('✘'))?1:0);
 },4000));
-require(require('path').join(__dirname,'..','..','windows','electron','main.cjs'));
+require(require('path').join(__dirname,'..','windows','electron','main.cjs'));

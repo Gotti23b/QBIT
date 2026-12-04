@@ -29,7 +29,7 @@
   // dispositivo): antes de preguntar se muestra la ventana, si no el pedido queda esperando a ciegas.
   function revealForPrompt(){if(document.visibilityState!=="visible")window.qbitPC?.showWindow?.()?.catch?.(()=>{});}
   function confirmVisible(message){revealForPrompt();return window.confirm(message);}
-  const QBIT_VERSION = "1.6.67";
+  const QBIT_VERSION = "1.6.68";
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
   let emailVerified = false;
   const automaticVerificationAttempts = new Set();
