@@ -105,7 +105,7 @@
   <button id="authModeToggle" class="auth-mode-toggle" type="button">Crear una cuenta</button>
   <div class="login-divider"><span>O TAMBIÉN</span></div>
   <button id="continueGuestBtn" class="auth-guest-button" type="button">Continuar como invitado</button>
-  <section id="emailVerificationPanel" class="email-verification-panel hidden" aria-live="polite">
+  <section id="emailVerificationPanel" class="email-verification-panel hidden ph-no-capture" aria-live="polite">
     <span class="verification-eyebrow">SEGURIDAD DE CUENTA</span>
     <h3>Verificá tu correo</h3>
     <p id="verificationEmailLabel" class="verification-email-label">Confirmá la dirección de correo asociada a tu cuenta.</p>
@@ -376,7 +376,7 @@
       <div id="artifactPanel" class="ph-no-capture"><div class="artifact-list-empty"><span>◇</span><div><strong>Sin artefactos todavía</strong><small>Las acciones que QBIT haga en tu equipo desde este chat aparecerán acá.</small></div></div></div>
       <div class="panel-divider"></div>
       <div class="mini-heading"><span>COMANDOS RÁPIDOS</span><span class="muted">QBIT</span></div>
-      <div id="quickCommands" class="list"><div class="empty">Todavía no hay comandos.</div></div>
+      <div id="quickCommands" class="list ph-no-capture"><div class="empty">Todavía no hay comandos.</div></div>
     </aside>
   </div></section>
 
@@ -397,15 +397,15 @@
     </div>
   </header>
   <input id="wsFolderFallback" class="hidden" type="file" webkitdirectory directory multiple>
-  <div class="ws-status-row"><span id="wsProjectName">Ningún proyecto abierto</span><span id="wsFileStatus" role="status">Elegí una carpeta para empezar.</span></div>
+  <div class="ws-status-row"><span id="wsProjectName" class="ph-no-capture">Ningún proyecto abierto</span><span id="wsFileStatus" role="status">Elegí una carpeta para empezar.</span></div>
   <div class="ws-layout">
     <aside class="ws-explorer">
       <div class="ws-pane-title"><span>EXPLORADOR</span><button id="wsRefresh" type="button" title="Actualizar archivos" disabled>↻</button></div>
-      <div id="wsBreadcrumb" class="ws-breadcrumb">PROYECTO</div>
+      <div id="wsBreadcrumb" class="ws-breadcrumb ph-no-capture">PROYECTO</div>
       <div id="wsFileList" class="ws-file-list ph-no-capture"><div class="ws-empty"><span>▤</span><strong>Tu proyecto empieza acá</strong><small>Abrí una carpeta para explorar sus archivos.</small></div></div>
     </aside>
     <section class="ws-editor-pane">
-      <div class="ws-file-tabs"><span id="wsActiveFile">Sin archivo abierto</span><span id="wsDirtyMark" class="hidden">● Sin guardar</span><span id="wsFileType">—</span></div>
+      <div class="ws-file-tabs"><span id="wsActiveFile" class="ph-no-capture">Sin archivo abierto</span><span id="wsDirtyMark" class="hidden">● Sin guardar</span><span id="wsFileType">—</span></div>
       <div id="wsEditorHost" class="ws-editor-host ph-no-capture"><div class="ws-welcome"><img src="qbit-icon.svg" alt=""><h3>Un espacio para crear</h3><p>Abrí un proyecto o creá un archivo. QBIT puede trabajar sobre el contenido cuando se lo pidas.</p><div class="ws-welcome-chips"><span>Código</span><span>Documentos</span><span>Planillas</span><span>Presentaciones</span><span>PDF</span></div></div></div>
       <div id="wsPreviewHost" class="ws-preview-host hidden ph-no-capture"></div>
       <div class="ws-editor-footer"><span id="wsEditorMode">Editor listo</span><span id="wsEditorCount">0 caracteres</span></div>
@@ -425,8 +425,8 @@
       <div id="wsAiStatus" class="ws-ai-status" role="status">Abrí un archivo editable para empezar.</div>
       <div id="wsAiReview" class="ws-ai-review hidden">
         <div class="ws-review-heading"><strong>Propuesta de cambios</strong><span>REVISIÓN</span></div>
-        <p id="wsAiSummary"></p>
-        <div class="ws-review-diff"><div><small>ANTES</small><pre id="wsAiBefore"></pre></div><div><small>PROPUESTA</small><pre id="wsAiAfter"></pre></div></div><div class="ws-ai-file-ops"><small>ARCHIVOS Y CARPETAS NUEVOS</small><pre id="wsAiFileOps">Sin elementos nuevos.</pre></div>
+        <p id="wsAiSummary" class="ph-no-capture"></p>
+        <div class="ws-review-diff"><div><small>ANTES</small><pre id="wsAiBefore" class="ph-no-capture"></pre></div><div><small>PROPUESTA</small><pre id="wsAiAfter" class="ph-no-capture"></pre></div></div><div class="ws-ai-file-ops"><small>ARCHIVOS Y CARPETAS NUEVOS</small><pre id="wsAiFileOps" class="ph-no-capture">Sin elementos nuevos.</pre></div>
         <div class="ws-review-actions"><button id="wsAiDiscard" type="button">Descartar</button><button id="wsAiApply" class="primary" type="button">Aplicar al editor</button></div>
       </div>
       <div class="ws-ai-safety"><span>⌁</span><div><strong>Vos tenés el control</strong><small>La IA propone. Vos revisás, aplicás y guardás.</small></div></div>
@@ -477,8 +477,8 @@
   <section id="adminView" class="hidden">
     <div class="card"><h2>Panel de administración</h2><p class="muted">Todo se guarda en Supabase y queda asociado a tu cuenta.</p><div id="adminMsg" aria-live="polite"></div><div class="preset-setting"><div><strong>Comandos predeterminados</strong><p class="muted">Activá esta opción para agregar los comandos y respuestas de ejemplo de QBIT. Desactivada, QBIT no los crea ni los muestra en comandos rápidos.</p></div><label class="switch"><input id="presetCommandsToggle" type="checkbox"><span class="switch-track"></span></label></div></div>
     <div class="layout" style="margin-top:16px">
-      <div class="card"><h3>1. Categorías</h3><form id="categoryForm" class="ph-no-capture"><input type="hidden" id="categoryId"><label for="categoryName">Nombre de categoría</label><div class="row"><input id="categoryName" placeholder="Ej. Informática" required><button class="primary">Guardar</button></div><button id="cancelCategory" class="small hidden" type="button">Cancelar edición</button></form><div id="categoriesList" class="list"></div></div>
-      <div class="card"><h3>2. Comandos</h3><form id="commandForm" class="ph-no-capture"><input type="hidden" id="commandId"><label for="commandName">Nombre</label><input id="commandName" placeholder="Ej. Saludo" required><label for="commandTrigger">Palabra o frase para activarlo</label><input id="commandTrigger" placeholder="Ej. hola" required><label for="commandCategory">Categoría</label><select id="commandCategory" required><option value="">Creá una categoría primero</option></select><div class="row" style="margin-top:12px"><button class="primary">Guardar comando</button><button id="cancelCommand" class="small hidden" type="button">Cancelar</button></div></form><div id="commandsList" class="list"></div></div>
+      <div class="card"><h3>1. Categorías</h3><form id="categoryForm" class="ph-no-capture"><input type="hidden" id="categoryId"><label for="categoryName">Nombre de categoría</label><div class="row"><input id="categoryName" placeholder="Ej. Informática" required><button class="primary">Guardar</button></div><button id="cancelCategory" class="small hidden" type="button">Cancelar edición</button></form><div id="categoriesList" class="list ph-no-capture"></div></div>
+      <div class="card"><h3>2. Comandos</h3><form id="commandForm" class="ph-no-capture"><input type="hidden" id="commandId"><label for="commandName">Nombre</label><input id="commandName" placeholder="Ej. Saludo" required><label for="commandTrigger">Palabra o frase para activarlo</label><input id="commandTrigger" placeholder="Ej. hola" required><label for="commandCategory">Categoría</label><select id="commandCategory" required><option value="">Creá una categoría primero</option></select><div class="row" style="margin-top:12px"><button class="primary">Guardar comando</button><button id="cancelCommand" class="small hidden" type="button">Cancelar</button></div></form><div id="commandsList" class="list ph-no-capture"></div></div>
     </div>
     <div class="card" style="margin-top:16px"><h3>3. Respuestas</h3>
       <form id="responseForm" class="ph-no-capture"><input type="hidden" id="responseId"><div class="formgrid">
@@ -487,7 +487,7 @@
         <div><label for="responsePriority">Prioridad (más alto = primero)</label><input id="responsePriority" type="number" value="1" min="0" step="1"></div>
         <div><label style="display:flex;align-items:center;gap:8px"><input id="responseActive" type="checkbox" checked style="width:auto"> Respuesta activa</label></div>
       </div><div class="row"><button class="primary">Guardar respuesta</button><button id="cancelResponse" class="small hidden" type="button">Cancelar edición</button></div></form>
-      <div id="responsesList" class="list"></div>
+      <div id="responsesList" class="list ph-no-capture"></div>
     </div>
   </section>
       <div class="desktop-dock" aria-label="Estado de QBIT">
