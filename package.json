@@ -1,6 +1,6 @@
 {
   "name": "qbit-desktop",
-  "version": "1.6.68",
+  "version": "1.6.69",
   "description": "QBIT Desktop",
   "private": true,
   "main": "windows/electron/main.cjs",
@@ -34,6 +34,7 @@
     ],
     "files": [
       "index.html",
+      "about.html",
       "markdown.js",
       "app.js",
       "styles.css",

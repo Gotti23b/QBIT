@@ -744,3 +744,12 @@ body.qbit-desktop .agent-tools{display:block!important;position:relative}
 .CodeMirror-activeline-background{background:#ffffff08}
 .CodeMirror-matchingbracket{color:#fde68a!important;outline:1px solid #fde68a55}
 .ws-console.has-frame .ws-console-output{flex:0 0 72px}.ws-console.has-frame{height:340px}
+
+
+/* Enlace a la información del proyecto */
+.sidebar-about-link{display:flex;align-items:center;gap:8px;width:100%;padding:9px 10px;border:1px solid var(--line-soft);border-radius:8px;background:#101820;color:#9cb4c0;text-decoration:none;font-size:11px;transition:background .16s,border-color .16s,color .16s}
+.sidebar-about-link:hover{border-color:#285566;background:#13232d;color:#c8f5fb}
+.qbit-footer{display:flex;justify-content:center;align-items:center;gap:7px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--line-soft);color:var(--muted-2);font-size:10px}
+.qbit-footer a{color:#7ee8f4;text-decoration:none}
+.qbit-footer a:hover{text-decoration:underline}
+.qp-about-callout{margin:17px 0 10px!important;color:#c4d7e0!important}

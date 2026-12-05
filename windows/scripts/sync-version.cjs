@@ -9,6 +9,7 @@ const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf
 const check = process.argv.includes("--check");
 const targets = [
   ["app.js", [[/const QBIT_VERSION = "[^"]+";/, `const QBIT_VERSION = "${version}";`]]],
+  ["about.html", [[/<span data-qbit-version>[\d.]+<\/span>/, `<span data-qbit-version>${version}</span>`]]],
   ["README.md", [
     [/badge\/version-[\d.]+-/g, `badge/version-${version}-`],
     [/alt="Version [\d.]+"/g, `alt="Version ${version}"`],
