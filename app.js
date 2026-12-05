@@ -29,7 +29,8 @@
   // dispositivo): antes de preguntar se muestra la ventana, si no el pedido queda esperando a ciegas.
   function revealForPrompt(){if(document.visibilityState!=="visible")window.qbitPC?.showWindow?.()?.catch?.(()=>{});}
   function confirmVisible(message){revealForPrompt();return window.confirm(message);}
-  const QBIT_VERSION = "1.6.69";
+  const QBIT_VERSION = "1.6.70";
+  window.QBIT_VERSION = QBIT_VERSION;
   const footerVersion = $("footerVersion");
   if (footerVersion) footerVersion.textContent = "v" + QBIT_VERSION;
   let user = null, categories = [], commands = [], responses = [], chatHistory = [], activeChatId = null, restoringChat = false, petMessagePending = false;
@@ -911,6 +912,8 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
           verificationError=error;
         }
       }
+      if(changed&&previous)window.qbitAnalytics?.reset();
+      if(changed&&u&&!u.is_anonymous)window.qbitAnalytics?.identify(u.id);
       user=u;
       emailVerified=verified;
       const appAllowed=!!u&&(!!u.is_anonymous||verified);
