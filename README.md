@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6.69-22d3ee?style=flat-square" alt="Version 1.6.69">
+  <img src="https://img.shields.io/badge/version-1.6.70-22d3ee?style=flat-square" alt="Version 1.6.70">
   <img src="https://img.shields.io/badge/platform-Web%20%7C%20Windows%20%7C%20Android-0b7285?style=flat-square" alt="Platforms: Web, Windows and Android">
   <a href="https://github.com/Gotti23b/QBIT/actions/workflows/build-windows.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/Gotti23b/QBIT/build-windows.yml?branch=main&style=flat-square&label=Windows%20build" alt="Windows build status">
@@ -31,17 +31,17 @@
 ## Download QBIT — Free
 
 <p align="center">
-  <a href="https://github.com/Gotti23b/QBIT/releases/download/v1.6.69/QBIT-Setup-1.6.69.exe">
+  <a href="https://github.com/Gotti23b/QBIT/releases/download/v1.6.70/QBIT-Setup-1.6.70.exe">
     <img src="https://img.shields.io/badge/Download_for_Windows-FREE-22d3ee?style=for-the-badge&logo=windows&logoColor=07111f" alt="Download QBIT for Windows — Free">
   </a>
   &nbsp;
-  <a href="https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.69/QBIT-Android-v1.6.69.apk">
+  <a href="https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.70/QBIT-Android-v1.6.70.apk">
     <img src="https://img.shields.io/badge/Download_for_Android-FREE-22d3ee?style=for-the-badge&logo=android&logoColor=07111f" alt="Download QBIT for Android — Free">
   </a>
 </p>
 
 <p align="center">
-  <sub>Latest release · Version 1.6.69 · Direct downloads</sub>
+  <sub>Latest release · Version 1.6.70 · Direct downloads</sub>
 </p>
 
 ---
@@ -99,8 +99,8 @@
 | Platform | What it offers | Get started |
 | --- | --- | --- |
 | **Web** | QBIT's web workspace | [Open qbit.uno](https://qbit.uno/) |
-| **Windows** | QBIT Desktop, built-in browser and desktop integration | [Download installer](https://github.com/Gotti23b/QBIT/releases/download/v1.6.69/QBIT-Setup-1.6.69.exe) |
-| **Android** | QBIT mobile app and supported device integrations | [Download APK](https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.69/QBIT-Android-v1.6.69.apk) |
+| **Windows** | QBIT Desktop, built-in browser and desktop integration | [Download installer](https://github.com/Gotti23b/QBIT/releases/download/v1.6.70/QBIT-Setup-1.6.70.exe) |
+| **Android** | QBIT mobile app and supported device integrations | [Download APK](https://github.com/Gotti23b/QBIT/releases/download/android-v1.6.70/QBIT-Android-v1.6.70.apk) |
 | **QBIT Browser** | One browser product: install it as a standalone Windows app or use the same browser from QBIT Desktop. Both use the same source project; profiles remain separate. | [Gotti23b/QBIT-Browser](https://github.com/Gotti23b/QBIT-Browser/releases/latest) |
 | **Chrome-based browsers** | One QBIT Extension for QBIT Web, QBIT Desktop and AI providers | [Setup guide](docs/extension-setup.md) |
 
@@ -176,3 +176,8 @@ npm run dist
 <p align="center">
   <sub>QBIT · An evolving project by <a href="https://github.com/Gotti23b">Gotti23b</a></sub>
 </p>
+
+
+## Product analytics
+
+QBIT uses PostHog for page analytics and feature-usage events across the web app and its Windows/Android WebView builds. Events contain the feature/action identifier, platform and app version; chat text, file contents, form values and credentials are excluded. Session recordings are disabled.
