@@ -63,6 +63,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
+<script src="qbit-analytics.js" defer></script>
 <script src="app.js" defer></script>
 <script src="mascot.js" defer></script>
 <script type="application/ld+json">
@@ -94,7 +95,7 @@
   <span class="login-eyebrow">TU ESPACIO, EN TODOS TUS DISPOSITIVOS</span>
   <h2 id="authTitle">Iniciar sesión</h2>
   <p class="login-description">Entrá con tu cuenta para sincronizar tus dispositivos y continuar donde lo dejaste.</p>
-  <form id="authForm" class="auth-form">
+  <form id="authForm" class="auth-form ph-no-capture">
     <label for="authEmail">Correo electrónico</label>
     <input id="authEmail" type="email" autocomplete="email" placeholder="tu@correo.com" required>
     <label for="authPassword">Contraseña</label>
@@ -108,7 +109,7 @@
     <span class="verification-eyebrow">SEGURIDAD DE CUENTA</span>
     <h3>Verificá tu correo</h3>
     <p id="verificationEmailLabel" class="verification-email-label">Confirmá la dirección de correo asociada a tu cuenta.</p>
-    <form id="verificationForm" class="verification-form">
+    <form id="verificationForm" class="verification-form ph-no-capture">
       <label for="verificationCode">Código de 6 números</label>
       <input id="verificationCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
       <button id="verificationSubmit" class="primary" type="submit">Verificar correo</button>
@@ -347,8 +348,8 @@
         <div class="chat-top-actions"><span id="aiConnectionPill" class="connection-pill is-pending" title="Estado de la conexión con la IA"><i></i> <span>Comprobando la IA…</span></span><button id="clearChat" class="icon-button" type="button" title="Limpiar chat">↻</button></div>
       </div>
       <div class="chat-intro"><div class="intro-orb"><img src="qbit-icon.svg" alt=""></div><div><strong>¿En qué trabajamos?</strong><p>Escribile a QBIT. Podés pedir ayuda, consultar a tu IA conectada o ejecutar acciones desde el chat.</p></div></div>
-      <div id="chatbox" class="chatbox" aria-live="polite"><div class="bubble bot"><small>QBIT</small>¡Hola! Soy QBIT. Agregá comandos y respuestas en el panel de administración para empezar. ✨</div></div>
-      <div id="attachmentPreview" class="attachment-preview hidden" aria-live="polite"></div>
+      <div id="chatbox" class="chatbox ph-no-capture" aria-live="polite"><div class="bubble bot"><small>QBIT</small>¡Hola! Soy QBIT. Agregá comandos y respuestas en el panel de administración para empezar. ✨</div></div>
+      <div id="attachmentPreview" class="attachment-preview hidden ph-no-capture" aria-live="polite"></div>
       <div class="composer-tools">
         <button id="voiceOutputToggle" class="voice-button" type="button" aria-pressed="false" title="Activar respuestas habladas">🔊 Voz OFF</button>
         <label class="voice-selector-label" for="voiceSelector">Voz <select id="voiceSelector" class="voice-selector" aria-label="Elegir voz para QBIT"><option value="">Voz automática</option></select></label>
@@ -361,7 +362,7 @@
       </div>
       <input id="attachFilesInput" class="hidden" type="file" multiple accept=".txt,.md,.csv,.json,.log,.ini,.html,.htm,.css,.js,.cjs,.mjs,.ts,.tsx,.jsx,.py,.ps1,.bat,.cmd,.xml,.yml,.yaml,.sql,.java,.c,.cpp,.h,.hpp,.sh,.toml,.env">
       <input id="attachFolderInput" class="hidden" type="file" webkitdirectory directory multiple>
-      <form id="sendForm" class="send">
+      <form id="sendForm" class="send ph-no-capture">
         <input id="chatInput" placeholder="Escribí un mensaje o una instrucción…" autocomplete="off">
         <button class="primary" type="submit"><span>Enviar</span><span>↑</span></button>
       </form>
@@ -369,10 +370,10 @@
     </div>
     <aside class="workspace-panel">
       <div class="panel-heading"><div><span class="eyebrow">ESTE CHAT</span><h3>Archivos</h3></div><span id="chatFilesCount" class="muted">0</span></div>
-      <div id="chatFilesPanel"><div class="artifact-placeholder"><span class="artifact-icon">▧</span><strong>Sin archivos adjuntos</strong><p>Los archivos que adjuntes en este chat van a aparecer acá.</p></div></div>
+      <div id="chatFilesPanel" class="ph-no-capture"><div class="artifact-placeholder"><span class="artifact-icon">▧</span><strong>Sin archivos adjuntos</strong><p>Los archivos que adjuntes en este chat van a aparecer acá.</p></div></div>
       <div class="panel-divider"></div>
       <div class="mini-heading"><span>ARTEFACTOS</span><span id="artifactCount" class="muted">0</span></div>
-      <div id="artifactPanel"><div class="artifact-list-empty"><span>◇</span><div><strong>Sin artefactos todavía</strong><small>Las acciones que QBIT haga en tu equipo desde este chat aparecerán acá.</small></div></div></div>
+      <div id="artifactPanel" class="ph-no-capture"><div class="artifact-list-empty"><span>◇</span><div><strong>Sin artefactos todavía</strong><small>Las acciones que QBIT haga en tu equipo desde este chat aparecerán acá.</small></div></div></div>
       <div class="panel-divider"></div>
       <div class="mini-heading"><span>COMANDOS RÁPIDOS</span><span class="muted">QBIT</span></div>
       <div id="quickCommands" class="list"><div class="empty">Todavía no hay comandos.</div></div>
@@ -401,25 +402,25 @@
     <aside class="ws-explorer">
       <div class="ws-pane-title"><span>EXPLORADOR</span><button id="wsRefresh" type="button" title="Actualizar archivos" disabled>↻</button></div>
       <div id="wsBreadcrumb" class="ws-breadcrumb">PROYECTO</div>
-      <div id="wsFileList" class="ws-file-list"><div class="ws-empty"><span>▤</span><strong>Tu proyecto empieza acá</strong><small>Abrí una carpeta para explorar sus archivos.</small></div></div>
+      <div id="wsFileList" class="ws-file-list ph-no-capture"><div class="ws-empty"><span>▤</span><strong>Tu proyecto empieza acá</strong><small>Abrí una carpeta para explorar sus archivos.</small></div></div>
     </aside>
     <section class="ws-editor-pane">
       <div class="ws-file-tabs"><span id="wsActiveFile">Sin archivo abierto</span><span id="wsDirtyMark" class="hidden">● Sin guardar</span><span id="wsFileType">—</span></div>
-      <div id="wsEditorHost" class="ws-editor-host"><div class="ws-welcome"><img src="qbit-icon.svg" alt=""><h3>Un espacio para crear</h3><p>Abrí un proyecto o creá un archivo. QBIT puede trabajar sobre el contenido cuando se lo pidas.</p><div class="ws-welcome-chips"><span>Código</span><span>Documentos</span><span>Planillas</span><span>Presentaciones</span><span>PDF</span></div></div></div>
-      <div id="wsPreviewHost" class="ws-preview-host hidden"></div>
+      <div id="wsEditorHost" class="ws-editor-host ph-no-capture"><div class="ws-welcome"><img src="qbit-icon.svg" alt=""><h3>Un espacio para crear</h3><p>Abrí un proyecto o creá un archivo. QBIT puede trabajar sobre el contenido cuando se lo pidas.</p><div class="ws-welcome-chips"><span>Código</span><span>Documentos</span><span>Planillas</span><span>Presentaciones</span><span>PDF</span></div></div></div>
+      <div id="wsPreviewHost" class="ws-preview-host hidden ph-no-capture"></div>
       <div class="ws-editor-footer"><span id="wsEditorMode">Editor listo</span><span id="wsEditorCount">0 caracteres</span></div>
       <div id="wsConsole" class="ws-console hidden" aria-label="Consola de ejecución">
         <div class="ws-console-head"><strong>CONSOLA</strong><span id="wsConsoleStatus" class="ws-console-status">Lista</span><div class="ws-console-actions"><button id="wsRunStop" type="button" disabled>■ Detener</button><button id="wsConsoleClear" type="button">Limpiar</button><button id="wsConsoleClose" type="button" aria-label="Cerrar consola" title="Cerrar consola">✕</button></div></div>
-        <pre id="wsConsoleOutput" class="ws-console-output" aria-live="polite"></pre>
+        <pre id="wsConsoleOutput" class="ws-console-output ph-no-capture" aria-live="polite"></pre>
         <div id="wsConsoleFrameHost" class="ws-console-frame hidden"></div>
-        <form id="wsConsoleInputForm" class="ws-console-input"><input id="wsConsoleInput" autocomplete="off" spellcheck="false" placeholder="Entrada para el programa (Enter para enviar)" disabled><button type="submit" disabled>Enviar</button></form>
+        <form id="wsConsoleInputForm" class="ws-console-input ph-no-capture"><input id="wsConsoleInput" autocomplete="off" spellcheck="false" placeholder="Entrada para el programa (Enter para enviar)" disabled><button type="submit" disabled>Enviar</button></form>
       </div>
     </section>
     <aside class="ws-ai-pane">
       <div class="ws-pane-title"><span>ASISTENTE DEL PROYECTO</span><span class="ws-ai-dot"></span></div>
       <p class="ws-ai-description">La IA trabaja con el archivo abierto y el contexto del proyecto. Nunca guarda cambios por su cuenta.</p>
       <label for="wsAiInstruction">¿Qué querés hacer?</label>
-      <textarea id="wsAiInstruction" rows="5" placeholder="Ej.: Revisá este archivo, corregí el error y explicame qué cambiaste…" disabled></textarea>
+      <textarea id="wsAiInstruction" class="ph-no-capture" rows="5" placeholder="Ej.: Revisá este archivo, corregí el error y explicame qué cambiaste…" disabled></textarea>
       <button id="wsAiRun" class="primary ws-ai-run" type="button" disabled>✦ Enviar instrucción</button>
       <div id="wsAiStatus" class="ws-ai-status" role="status">Abrí un archivo editable para empezar.</div>
       <div id="wsAiReview" class="ws-ai-review hidden">
@@ -447,12 +448,12 @@
         <label for="spotifyDevice" style="display:block;margin-top:12px">Dispositivo de reproducción</label><select id="spotifyDevice"><option value="">Dispositivo activo</option></select>
       </div>
       <div class="card" style="margin-top:16px">
-        <h3>Buscar música</h3><form id="spotifySearchForm" class="row" style="gap:8px"><input id="spotifySearchQuery" type="search" placeholder="Canción, artista o álbum…" required style="flex:1"><button class="primary" type="submit">Buscar</button></form>
+        <h3>Buscar música</h3><form id="spotifySearchForm" class="row ph-no-capture" style="gap:8px"><input id="spotifySearchQuery" type="search" placeholder="Canción, artista o álbum…" required style="flex:1"><button class="primary" type="submit">Buscar</button></form>
         <div id="spotifySearchResults" class="stack" style="margin-top:12px"><p class="muted">Los resultados aparecerán acá.</p></div>
       </div>
       <div class="card" style="margin-top:16px">
         <div class="row" style="justify-content:space-between;align-items:center"><h3>Mis playlists</h3><button id="spotifyLoadPlaylists" class="small" type="button">↻ Actualizar</button></div>
-        <form id="spotifyCreateForm" class="row" style="gap:8px;flex-wrap:wrap"><input id="spotifyPlaylistName" placeholder="Nombre de la playlist" required style="flex:1"><button type="submit">Crear playlist</button></form>
+        <form id="spotifyCreateForm" class="row ph-no-capture" style="gap:8px;flex-wrap:wrap"><input id="spotifyPlaylistName" placeholder="Nombre de la playlist" required style="flex:1"><button type="submit">Crear playlist</button></form>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><select id="spotifyTargetPlaylist" style="flex:1"><option value="">Elegí una playlist para agregar canciones</option></select><button id="spotifyAddSelected" type="button">Agregar seleccionadas</button></div>
         <div id="spotifyPlaylists" class="stack" style="margin-top:12px"><p class="muted">Vinculá Spotify para cargar tus playlists.</p></div>
       </div>
@@ -465,7 +466,7 @@
   <section id="mascotSettingsView" class="hidden">
     <div class="card"><h2>Configuración de la mascota 🤖</h2><p class="muted">Personalizá cómo se ve y se comporta la mascota de escritorio de QBIT en Windows.</p>
       <p id="petSettingsNotice" class="notice" aria-live="polite">Cargando configuración…</p>
-      <form id="petSettingsForm" class="stack">
+      <form id="petSettingsForm" class="stack ph-no-capture">
         <label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px"><input id="petVisible" type="checkbox" checked style="width:auto"> Mostrar mascota en el escritorio</label>
         <div><label for="petSize">Tamaño de la mascota</label><select id="petSize"><option value="small">Pequeña</option><option value="normal" selected>Normal</option><option value="large">Grande</option></select></div>
         <label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:15px"><input id="petAnimations" type="checkbox" checked style="width:auto"> Activar animaciones</label>
@@ -476,11 +477,11 @@
   <section id="adminView" class="hidden">
     <div class="card"><h2>Panel de administración</h2><p class="muted">Todo se guarda en Supabase y queda asociado a tu cuenta.</p><div id="adminMsg" aria-live="polite"></div><div class="preset-setting"><div><strong>Comandos predeterminados</strong><p class="muted">Activá esta opción para agregar los comandos y respuestas de ejemplo de QBIT. Desactivada, QBIT no los crea ni los muestra en comandos rápidos.</p></div><label class="switch"><input id="presetCommandsToggle" type="checkbox"><span class="switch-track"></span></label></div></div>
     <div class="layout" style="margin-top:16px">
-      <div class="card"><h3>1. Categorías</h3><form id="categoryForm"><input type="hidden" id="categoryId"><label for="categoryName">Nombre de categoría</label><div class="row"><input id="categoryName" placeholder="Ej. Informática" required><button class="primary">Guardar</button></div><button id="cancelCategory" class="small hidden" type="button">Cancelar edición</button></form><div id="categoriesList" class="list"></div></div>
-      <div class="card"><h3>2. Comandos</h3><form id="commandForm"><input type="hidden" id="commandId"><label for="commandName">Nombre</label><input id="commandName" placeholder="Ej. Saludo" required><label for="commandTrigger">Palabra o frase para activarlo</label><input id="commandTrigger" placeholder="Ej. hola" required><label for="commandCategory">Categoría</label><select id="commandCategory" required><option value="">Creá una categoría primero</option></select><div class="row" style="margin-top:12px"><button class="primary">Guardar comando</button><button id="cancelCommand" class="small hidden" type="button">Cancelar</button></div></form><div id="commandsList" class="list"></div></div>
+      <div class="card"><h3>1. Categorías</h3><form id="categoryForm" class="ph-no-capture"><input type="hidden" id="categoryId"><label for="categoryName">Nombre de categoría</label><div class="row"><input id="categoryName" placeholder="Ej. Informática" required><button class="primary">Guardar</button></div><button id="cancelCategory" class="small hidden" type="button">Cancelar edición</button></form><div id="categoriesList" class="list"></div></div>
+      <div class="card"><h3>2. Comandos</h3><form id="commandForm" class="ph-no-capture"><input type="hidden" id="commandId"><label for="commandName">Nombre</label><input id="commandName" placeholder="Ej. Saludo" required><label for="commandTrigger">Palabra o frase para activarlo</label><input id="commandTrigger" placeholder="Ej. hola" required><label for="commandCategory">Categoría</label><select id="commandCategory" required><option value="">Creá una categoría primero</option></select><div class="row" style="margin-top:12px"><button class="primary">Guardar comando</button><button id="cancelCommand" class="small hidden" type="button">Cancelar</button></div></form><div id="commandsList" class="list"></div></div>
     </div>
     <div class="card" style="margin-top:16px"><h3>3. Respuestas</h3>
-      <form id="responseForm"><input type="hidden" id="responseId"><div class="formgrid">
+      <form id="responseForm" class="ph-no-capture"><input type="hidden" id="responseId"><div class="formgrid">
         <div class="full"><label for="responseCommand">Comando asociado</label><select id="responseCommand" required><option value="">Creá un comando primero</option></select></div>
         <div class="full"><label for="responseContent">Texto de la respuesta</label><textarea id="responseContent" placeholder="Escribí la respuesta que QBIT va a mostrar…" required></textarea></div>
         <div><label for="responsePriority">Prioridad (más alto = primero)</label><input id="responsePriority" type="number" value="1" min="0" step="1"></div>
@@ -496,6 +497,6 @@
     </main>
   </div>
 </section>
-<footer class="qbit-footer">QBIT · Web, Windows y Android · <a href="about.html">Acerca de QBIT</a> · <span id="footerVersion">v1.6.69</span></footer>
+<footer class="qbit-footer">QBIT · Web, Windows y Android · <a href="about.html">Acerca de QBIT</a> · <span id="footerVersion">v1.6.70</span></footer>
 </div>
 </body></html>
