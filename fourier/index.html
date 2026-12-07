@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05090c">
+<meta name="description" content="Dibujá cualquier forma y mirá cómo las series de Fourier la reconstruyen con círculos giratorios.">
+<link rel="canonical" href="https://qbit.uno/fourier/">
+<title>Fourier Lab — QBIT</title>
+<style>
+:root{color-scheme:dark;--bg:#05090c;--panel:#0b1318;--panel2:#101d23;--line:#1b343c;--cyan:#39e5d2;--blue:#55c8ff;--yellow:#ffe45c;--text:#e9f4f3;--muted:#91a8aa;--danger:#ff7d86}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#123039 0,transparent 48%),var(--bg);color:var(--text);font:15px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+header{height:66px;border-bottom:1px solid #183139;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(16px,4vw,48px);background:#071014cc;backdrop-filter:blur(14px);position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:.12em}.brandmark{width:30px;height:30px;border:1px solid var(--cyan);border-radius:9px;display:grid;place-items:center;color:var(--cyan);font-weight:900;box-shadow:0 0 18px #39e5d233}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:.2em;font-weight:600}
+header a{color:var(--muted);text-decoration:none;font-size:13px}header a:hover{color:var(--cyan)}
+main{max-width:1440px;margin:auto;padding:30px clamp(14px,3vw,36px) 50px}.intro{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:22px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.22em;text-transform:uppercase;font-weight:800}.intro h1{font-size:clamp(27px,4vw,42px);line-height:1.08;margin:8px 0}.intro p{color:var(--muted);margin:0;max-width:620px}.live{font-size:11px;color:var(--cyan);border:1px solid #22554f;border-radius:99px;padding:7px 11px;white-space:nowrap}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;align-items:start}.stage,.panel{background:linear-gradient(145deg,#0b151a,#081014);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 18px 60px #0005}.stage-top{height:48px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #173038;color:var(--muted);font-size:12px}.stage-top strong{color:#dffaf6;font-weight:650}.stage-top span:last-child{color:var(--cyan)}
+.canvas-wrap{position:relative;background:radial-gradient(ellipse at center,#0b1b20 0,#050a0d 72%);height:min(65vh,660px);min-height:350px;touch-action:none}canvas{display:block;width:100%;height:100%;touch-action:none}.hint{position:absolute;inset:auto 12px 12px;text-align:center;color:#759093;font-size:12px;pointer-events:none}.stage-bottom{display:flex;gap:9px;flex-wrap:wrap;padding:13px 15px;border-top:1px solid #173038}
+button,.filebtn{border:1px solid #24434b;background:#102027;color:var(--text);padding:10px 13px;border-radius:10px;font:600 12px inherit;cursor:pointer;transition:.18s;display:inline-flex;align-items:center;justify-content:center;gap:7px}button:hover,.filebtn:hover{border-color:var(--cyan);background:#123039}button.primary{background:var(--cyan);color:#03201e;border-color:var(--cyan)}button.primary:hover{background:#75f4e6}button:disabled{opacity:.4;cursor:not-allowed}.stage-bottom button{flex:1}
+.panel{padding:17px;display:flex;flex-direction:column;gap:18px}.section-title{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:750}.section-title small{color:var(--muted);font-weight:500;font-size:11px}.control{display:grid;gap:8px}.control label{display:flex;justify-content:space-between;gap:12px;color:#c8d8d8;font-size:12px}.value{color:var(--cyan);font-variant-numeric:tabular-nums;font-weight:750}input[type=range]{width:100%;accent-color:var(--cyan)}input[type=checkbox]{accent-color:var(--cyan)}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two button{width:100%}.preset-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.preset-grid button{padding:9px 5px;font-size:11px}.divider{height:1px;background:var(--line)}.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px}.stat{padding:11px;background:#0c1a20;border:1px solid #18343b;border-radius:11px}.stat span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.1em}.stat strong{display:block;font-size:20px;margin-top:3px;color:var(--yellow);font-variant-numeric:tabular-nums}.toggle{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.note{font-size:11px;color:#789194;margin:0}.export-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+footer{color:#60777b;text-align:center;font-size:11px;margin-top:22px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.panel{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel .full{grid-column:1/-1}.canvas-wrap{height:56vh;min-height:320px}}
+@media(max-width:560px){header{height:58px}.intro{align-items:start;flex-direction:column}.live{display:none}.panel{grid-template-columns:1fr}.panel .full{grid-column:auto}.canvas-wrap{height:53vh;min-height:310px}.stage-bottom button{min-width:28%}main{padding-top:22px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><div class="brandmark">∑</div><div>QBIT <small>FOURIER LAB</small></div></div><a href="/">← Volver a QBIT</a></header>
+<main>
+<section class="intro"><div><div class="eyebrow">Matemática en movimiento</div><h1>Tu dibujo. <span style="color:var(--cyan)">Cientos de círculos.</span></h1><p>Dibujá una forma y mirá cómo las frecuencias de Fourier la reconstruyen, girando una alrededor de otra.</p></div><div class="live">● MOTOR FOURIER ACTIVO</div></section>
+<div class="layout">
+<section class="stage">
+ <div class="stage-top"><strong id="modeLabel">Lienzo de dibujo</strong><span id="status">LISTO PARA DIBUJAR</span></div>
+ <div class="canvas-wrap" id="canvasWrap"><canvas id="canvas"></canvas><div class="hint" id="hint">Dibujá una forma con el dedo o el mouse</div></div>
+ <div class="stage-bottom">
+  <button class="primary" id="drawBtn">✎ Dibujar</button><button id="playBtn">▶ Reconstruir</button><button id="clearBtn">⌫ Limpiar</button><button id="surpriseBtn">✦ Sorprendeme</button>
+ </div>
+</section>
+<aside class="panel">
+ <div class="control full"><div class="section-title">Círculos <small>PRECISIÓN / DETALLE</small></div><label for="count">Cantidad <span class="value" id="countVal">40</span></label><input id="count" type="range" min="1" max="180" value="40"><div class="preset-grid"><button data-count="5">5</button><button data-count="20">20</button><button data-count="50">50</button><button data-count="80">80</button><button data-count="127">127</button><button data-count="180">180</button></div></div>
+ <div class="divider full"></div>
+ <div class="control"><div class="section-title">Animación</div><label for="speed">Velocidad <span class="value" id="speedVal">1.0×</span></label><input id="speed" type="range" min=".1" max="3" step=".1" value="1"><label class="toggle"><input id="showCircles" type="checkbox" checked> Mostrar círculos</label><label class="toggle"><input id="showVectors" type="checkbox" checked> Mostrar vectores</label><label class="toggle"><input id="showTrace" type="checkbox" checked> Mostrar trazo</label></div>
+ <div class="control"><div class="section-title">Formas de ejemplo</div><div class="two"><button data-shape="heart">♡ Corazón</button><button data-shape="star">☆ Estrella</button><button data-shape="flower">✿ Flor</button><button data-shape="wave">∿ Onda</button></div></div>
+ <div class="divider full"></div>
+ <div class="stats full"><div class="stat"><span>Error estimado</span><strong id="error">—</strong></div><div class="stat"><span>Frecuencias</span><strong id="freq">0</strong></div></div>
+ <div class="control full"><div class="section-title">Exportar</div><div class="export-row"><button id="pngBtn">▧ Guardar PNG</button><button id="gifBtn">◎ Crear GIF</button></div><p class="note" id="exportNote">El PNG guarda el cuadro actual. El GIF captura una vuelta completa de la animación.</p></div>
+ <p class="note full">Tip: los dibujos se procesan en este dispositivo. No se suben a ningún servidor.</p>
+</aside>
+</div>
+<footer>QBIT Fourier Lab · Una exploración visual de las series de Fourier</footer>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d'),wrap=document.getElementById('canvasWrap');
+const $=id=>document.getElementById(id);
+let drawing=false,raw=[],coeffs=[],trace=[],t=0,playing=false,mode='draw',last=0,raf=0,drawn=false;
+const TAU=Math.PI*2,MAX_SAMPLES=512;
+function resize(){const r=wrap.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);ctx.setTransform(d,0,0,d,0,0);render()}
+new ResizeObserver(resize).observe(wrap);
+function center(){return {x:wrap.clientWidth/2,y:wrap.clientHeight/2}}
+function point(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+canvas.addEventListener('pointerdown',e=>{if(mode!=='draw')return;drawing=true;playing=false;raw=[point(e)];trace=[];coeffs=[];canvas.setPointerCapture(e.pointerId);$('status').textContent='DIBUJANDO';$('hint').style.display='none';render()});
+canvas.addEventListener('pointermove',e=>{if(!drawing)return;const p=point(e),q=raw[raw.length-1];if(Math.hypot(p.x-q.x,p.y-q.y)>2){raw.push(p);render()}});
+function endDraw(){if(!drawing)return;drawing=false;if(raw.length>8){drawn=true;buildFourier();$('status').textContent='DIBUJO LISTO';$('modeLabel').textContent='Tu dibujo';$('playBtn').disabled=false}else{$('status').textContent='DIBUJO MUY CORTO'}render()}
+canvas.addEventListener('pointerup',endDraw);canvas.addEventListener('pointercancel',endDraw);
+function resample(points,n){let pts=points.slice();if(pts.length<2)return pts;const closed=[...pts,pts[0]],lengths=[],total=0;for(let i=1;i<closed.length;i++){const d=Math.hypot(closed[i].x-closed[i-1].x,closed[i].y-closed[i-1].y);lengths.push(d);total+=d}const out=[];let seg=0,acc=0;for(let j=0;j<n;j++){const target=total*j/n;while(seg<lengths.length-1&&acc+lengths[seg]<target){acc+=lengths[seg++]}const a=closed[seg],b=closed[seg+1],u=lengths[seg]?(target-acc)/lengths[seg]:0;out.push({x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u})}return out}
+function buildFourier(){const pts=resample(raw,MAX_SAMPLES),c=center(),scale=Math.min(wrap.clientWidth,wrap.clientHeight)*.38;const normalized=pts.map(p=>({re:(p.x-c.x)/scale,im:-(p.y-c.y)/scale}));const out=[];for(let k=-MAX_SAMPLES/2;k<MAX_SAMPLES/2;k++){let re=0,im=0;for(let n=0;n<MAX_SAMPLES;n++){const a=-TAU*k*n/MAX_SAMPLES,cr=Math.cos(a),si=Math.sin(a),z=normalized[n];re+=z.re*cr-z.im*si;im+=z.re*si+z.im*cr}re/=MAX_SAMPLES;im/=MAX_SAMPLES;out.push({k,re,im,amp:Math.hypot(re,im),phase:Math.atan2(im,re)})}coeffs=out.sort((a,b)=>b.amp-a.amp);t=0;trace=[];$('freq').textContent=coeffs.length;$('count').max=coeffs.length;updateCount();updateError();$('hint').style.display='none';}
+function selected(){return coeffs.slice(0,Math.min(+$('count').value,coeffs.length))}
+function endpoint(time,items=selected()){let x=0,y=0;for(const f of items){const a=TAU*f.k*time+f.phase;x+=f.amp*Math.cos(a);y+=f.amp*Math.sin(a)}return {x,y}}
+function updateError(){if(!coeffs.length){$('error').textContent='—';return}const used=selected();let energy=0,kept=0;for(const f of coeffs)energy+=f.amp*f.amp;for(const f of used)kept+=f.amp*f.amp;$('error').textContent=(Math.sqrt(Math.max(0,1-kept/energy))*100).toFixed(2)+'%'}
+function updateCount(){$('countVal').textContent=$('count').value;updateError()}
+function fitPoint(z){const c=center(),scale=Math.min(wrap.clientWidth,wrap.clientHeight)*.38;return {x:c.x+z.x*scale,y:c.y-z.y*scale}}
+function render(){const w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h)return;ctx.clearRect(0,0,w,h);ctx.fillStyle='#050a0d';ctx.fillRect(0,0,w,h);ctx.save();ctx.globalAlpha=.24;ctx.strokeStyle='#18323a';ctx.lineWidth=1;for(let x=w%40;x<w;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}for(let y=h%40;y<h;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}ctx.restore();
+if(drawing||(!coeffs.length&&raw.length)){ctx.beginPath();raw.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.strokeStyle='#ffe45c';ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.shadowColor='#ffe45c';ctx.shadowBlur=12;ctx.stroke();ctx.shadowBlur=0;return}
+if(!coeffs.length){ctx.fillStyle='#668187';ctx.textAlign='center';ctx.font='13px system-ui';ctx.fillText('Dibujá acá o elegí una forma de ejemplo',w/2,h/2);return}
+const items=selected(),c=center(),scale=Math.min(w,h)*.38;let x=0,y=0;ctx.lineWidth=1;
+for(const f of items){const a=TAU*f.k*t+f.phase,dx=f.amp*Math.cos(a)*scale,dy=-f.amp*Math.sin(a)*scale,nx=x+dx,ny=y+dy;
+if($('showCircles').checked){ctx.beginPath();ctx.arc(c.x+x*scale,c.y+y*scale,f.amp*scale,0,TAU);ctx.strokeStyle='rgba(75,208,204,.28)';ctx.stroke()}
+if($('showVectors').checked){ctx.beginPath();ctx.moveTo(c.x+x*scale,c.y+y*scale);ctx.lineTo(c.x+nx*scale,c.y+ny*scale);ctx.strokeStyle=f.k===0?'#ffe45c':'#43dccc';ctx.lineWidth=f.k===0?2:1.2;ctx.stroke()}
+x=nx;y=ny;
+}
+const tip={x:c.x+x*scale,y:c.y+y*scale};
+if($('showTrace').checked&&trace.length>1){ctx.beginPath();trace.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.strokeStyle='#ffe45c';ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.shadowColor='#ffe45c';ctx.shadowBlur=13;ctx.stroke();ctx.shadowBlur=0}
+ctx.beginPath();ctx.arc(tip.x,tip.y,4,0,TAU);ctx.fillStyle='#fff4a3';ctx.shadowColor='#ffe45c';ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;
+}
+function tick(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(playing&&coeffs.length){t=(t+dt*.12*(+$('speed').value))%1;const p=fitPoint(endpoint(t));trace.push(p);if(trace.length>MAX_SAMPLES*2)trace.shift();render()}raf=requestAnimationFrame(tick)}
+raf=requestAnimationFrame(tick);
+function start(){if(!coeffs.length)return;playing=true;mode='play';$('playBtn').textContent='Ⅱ Pausar';$('drawBtn').textContent='✎ Nuevo dibujo';$('status').textContent='RECONSTRUYENDO';$('hint').style.display='none'}
+function pause(){playing=false;$('playBtn').textContent='▶ Continuar';$('status').textContent='PAUSADO'}
+$('playBtn').onclick=()=>playing?pause():start();
+$('drawBtn').onclick=()=>{playing=false;mode='draw';raw=[];trace=[];coeffs=[];drawn=false;$('modeLabel').textContent='Lienzo de dibujo';$('status').textContent='LISTO PARA DIBUJAR';$('playBtn').textContent='▶ Reconstruir';$('playBtn').disabled=true;$('hint').style.display='block';$('freq').textContent='0';$('error').textContent='—';render()};
+$('clearBtn').onclick=()=>{$('drawBtn').click()};
+$('count').oninput=()=>{updateCount();render()};$('speed').oninput=()=>{$('speedVal').textContent=(+$('speed').value).toFixed(1)+'×'};
+['showCircles','showVectors','showTrace'].forEach(id=>$(id).onchange=render);
+document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').value=b.dataset.count;updateCount();render()});
+function shape(name){const w=wrap.clientWidth,h=wrap.clientHeight,c=center(),s=Math.min(w,h)*.29,pts=[];for(let i=0;i<360;i++){const a=TAU*i/360;let r=1;if(name==='heart')r=1.15*(1-.0)*Math.pow(Math.sin(a),3);if(name==='heart'){const xx=16*Math.pow(Math.sin(a),3),yy=13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a);pts.push({x:c.x+xx*s/17,y:c.y-yy*s/17});continue}if(name==='star')r=i%72<36?1:.48;if(name==='flower')r=.55+.42*Math.cos(5*a);if(name==='wave')r=.68+.22*Math.sin(7*a);pts.push({x:c.x+s*r*Math.cos(a),y:c.y+s*r*Math.sin(a)})}raw=pts;drawn=true;buildFourier();$('modeLabel').textContent='Figura: '+name;$('status').textContent='FIGURA GENERADA';$('playBtn').textContent='▶ Reconstruir';$('playBtn').disabled=false;playing=false;trace=[];render()}
+document.querySelectorAll('[data-shape]').forEach(b=>b.onclick=()=>shape(b.dataset.shape));
+$('surpriseBtn').onclick=()=>{const names=['heart','star','flower','wave'];shape(names[Math.floor(Math.random()*names.length)])};
+function savePNG(){render();const a=document.createElement('a');a.download='qbit-fourier.png';a.href=canvas.toDataURL('image/png');a.click()}
+$('pngBtn').onclick=savePNG;
+$('gifBtn').onclick=async()=>{if(!coeffs.length){$('exportNote').textContent='Primero dibujá o elegí una figura.';return}if(!window.GIF){$('exportNote').textContent='No se pudo cargar el exportador GIF. Revisá la conexión e intentá de nuevo.';return}const btn=$('gifBtn'),was=playing;playing=false;btn.disabled=true;btn.textContent='Creando…';$('exportNote').textContent='Generando 72 cuadros. Puede tardar unos segundos…';const gif=new GIF({workers:2,quality:12,workerScript:'https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js',width:canvas.width,height:canvas.height});const old=t,oldTrace=trace.slice();for(let i=0;i<72;i++){t=i/72;trace=[];const p=fitPoint(endpoint(t));trace.push(p);render();gif.addFrame(canvas,{copy:true,delay:50})}t=old;trace=oldTrace;render();gif.on('finished',blob=>{const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='qbit-fourier.gif';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);btn.disabled=false;btn.textContent='◎ Crear GIF';$('exportNote').textContent='¡GIF creado!';if(was)start()});gif.on('progress',p=>$('exportNote').textContent='Generando GIF: '+Math.round(p*100)+'%');gif.render()};
+const lib=document.createElement('script');lib.src='https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.min.js';lib.async=true;document.head.appendChild(lib);
+$('playBtn').disabled=true;resize();shape('flower');playing=false;$('playBtn').textContent='▶ Reconstruir';$('status').textContent='EJEMPLO LISTO';
+})();
+</script>
+</body></html>
