@@ -148,7 +148,7 @@
   function setActivity(text){const el=$("dockActivity");if(el)el.textContent=text||"Sin actividad en curso";$("dockPrompt")?.classList.toggle("is-busy",!!text);}
   // Indicador del chat: muestra si QBIT tiene por dónde consultar a la IA.
   function setAiPill(state,text,title){const pill=$("aiConnectionPill");if(!pill)return;pill.classList.toggle("is-off",state==="off");pill.classList.toggle("is-pending",state==="pending");pill.lastElementChild.textContent=text;if(title)pill.title=title;}
-  let extensionInstalled=false,desktopExtensionConnected=false,activeProviders=[];
+  let extensionInstalled=false,activeProviders=[];
   function renderExtensionStatus(){
     const names=activeProviders.map(item=>String(item.provider||"")).filter(Boolean);
     const detail=names.length?"Proveedores detectados: "+names.join(", "):"QBIT Extension está instalada y responde. Abrí una pestaña de una IA compatible para detectarla.";
