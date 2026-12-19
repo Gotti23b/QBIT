@@ -31,7 +31,7 @@ app.on('ready',()=>setTimeout(async()=>{
     const WebSocket=require('ws');
     const ext=new WebSocket('ws://127.0.0.1:17614/qbit-extension',{headers:{Origin:'chrome-extension://'+'k'.repeat(32)}});
     await new Promise((res,rej)=>{ext.on('open',res);ext.on('error',rej);});
-    ext.send(JSON.stringify({type:'hello',role:'qbit-extension',version:'1.5.59'}));
+    ext.send(JSON.stringify({type:'hello',role:'qbit-extension',version:'1.5.60'}));
     ext.on('message',raw=>{const m=JSON.parse(raw);if(m.type==='dispatch_ai')ext.send(JSON.stringify({type:'ai_result',id:m.id,ok:true,answer:'respuesta externa',provider:'Prueba'}));});
     await wait(1500);
     const stillBoth=await main.webContents.executeJavaScript('window.qbitPC.getConnectorStatus().then(s=>s.connected)');
