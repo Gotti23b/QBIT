@@ -2,8 +2,13 @@
   const fallbackStart = "Todavía no tengo una respuesta para eso.";
   const seen = new WeakSet();
   let desktopControlEnabled=false,desktopConnected=false;
+  let activeProviders=[];
+  document.documentElement.dataset.qbitExtension = "ready";
   function publishDesktopStatus(){window.postMessage({source:"QBIT_EXTENSION",type:"DESKTOP_CONTROL_STATUS",enabled:desktopControlEnabled,connected:desktopConnected},location.origin);}
+  function publishProvidersStatus(){window.postMessage({source:"QBIT_EXTENSION",type:"PROVIDERS_STATUS",providers:activeProviders},location.origin);}
+  window.postMessage({source:"QBIT_EXTENSION",type:"EXTENSION_READY"},location.origin);
   chrome.runtime.sendMessage({type:"QBIT_DESKTOP_CONTROL_STATUS"}).then(s=>{desktopControlEnabled=!!s?.enabled;desktopConnected=!!s?.connected;publishDesktopStatus();}).catch(()=>publishDesktopStatus());
+  chrome.runtime.sendMessage({type:"QBIT_PROVIDERS_STATUS"}).then(s=>{activeProviders=Array.isArray(s?.providers)?s.providers:[];publishProvidersStatus();}).catch(()=>publishProvidersStatus());
   window.addEventListener("message",event=>{
     if(event.source!==window||event.origin!==location.origin||event.data?.source!=="QBIT_WEB"||event.data?.type!=="DESKTOP_CONTROL_TOGGLE")return;
     desktopControlEnabled=!!event.data.enabled;
@@ -106,6 +111,7 @@
 
   chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
     if(message?.type==="QBIT_DESKTOP_STATUS_CHANGED"){updateConsoleButton(message.connected);desktopConnected=!!message.connected;publishDesktopStatus();}
+    if(message?.type==="QBIT_PROVIDERS_STATUS_CHANGED"){activeProviders=Array.isArray(message.providers)?message.providers:[];publishProvidersStatus();}
   });
 
 
