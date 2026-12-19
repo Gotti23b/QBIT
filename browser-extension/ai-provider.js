@@ -205,6 +205,7 @@
   function tryContentEditableInsert(editor, text) {
     const value = String(text);
     try {
+      if (provider === "ChatGPT") editor.focus();
       const selection = window.getSelection();
       const range = document.createRange();
       range.selectNodeContents(editor);
