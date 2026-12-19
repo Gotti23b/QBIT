@@ -202,34 +202,46 @@
     data.setData("text/plain", String(text));
     editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   }
+  function tryContentEditableInsert(editor, text) {
+    const value = String(text);
+    try {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      document.execCommand("delete", false);
+      const inserted = document.execCommand("insertText", false, value);
+      editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
+      return !!inserted && editorText(editor) === value.trim();
+    } catch (error) {
+      log("No se pudo insertar con execCommand:", error);
+      return false;
+    }
+  }
   function setEditor(editor, text) {
+    const value = String(text);
     if (editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement) {
       const proto = editor instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
       if (!setter) throw new Error("No pude escribir en el cuadro de mensaje.");
-      setter.call(editor, String(text));
-      editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: String(text) }));
+      setter.call(editor, value);
+      editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
       editor.dispatchEvent(new Event("change", { bubbles: true }));
+      if (editorText(editor) !== value.trim()) throw new Error("El cuadro de mensaje no confirmó el texto.");
       return;
     }
-    // ChatGPT usa editores controlados por React/Lexical. Cambiar el HTML
-    // directamente suele dejar el texto visualmente escrito pero no registrado.
-    if (provider === "ChatGPT" && editor.isContentEditable) {
-      editor.focus();
-      const selection = window.getSelection();
-      if (selection) {
-        const range = document.createRange();
-        range.selectNodeContents(editor);
-        selection.removeAllRanges();
-        selection.addRange(range);
-      }
-      document.execCommand("delete", false);
-      const inserted = document.execCommand("insertText", false, String(text));
-      editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: String(text) }));
-      if (inserted && editorText(editor) === String(text).trim()) return;
-      log("ChatGPT no confirmó el texto por insertText; pruebo el método alternativo.");
+    if (!editor.isContentEditable) throw new Error("El editor de " + provider + " no es editable.");
+    // Se conserva el método especial de ChatGPT y se aplica la misma inserción
+    // compatible a los demás editores controlados (Gemini, Claude y Meta AI).
+    if (tryContentEditableInsert(editor, value)) return;
+    log(provider + ": execCommand no confirmó el texto; pruebo pegado y evento input.");
+    try { writePaste(editor, value); } catch (error) { log("El pegado alternativo falló:", error); }
+    if (editorText(editor) === value.trim()) return;
+    writeParagraphs(editor, value);
+    if (editorText(editor) !== value.trim()) {
+      throw new Error("No pude confirmar que " + provider + " haya aceptado el texto en su editor.");
     }
-    writeParagraphs(editor, text);
   }
 
   // ── Respuesta completa ────────────────────────────────────────────────────
@@ -387,11 +399,33 @@
     }
     return { confirmed: false, reason: "no-submission-signal" };
   }
+  function waitForEditor(timeout = 45000) {
+    const current = findFirstVisible("editor");
+    if (current) return Promise.resolve(current);
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = editor => {
+        if (settled) return;
+        settled = true;
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve(editor || null);
+      };
+      const observer = new MutationObserver(() => {
+        const editor = findFirstVisible("editor");
+        if (editor) finish(editor);
+      });
+      observer.observe(document.documentElement || document, { childList: true, subtree: true, attributes: true });
+      const timer = setTimeout(() => finish(findFirstVisible("editor")), timeout);
+      // Evita perder un editor que aparezca entre la primera búsqueda y observe().
+      const afterObserve = findFirstVisible("editor");
+      if (afterObserve) finish(afterObserve);
+    });
+  }
+
   async function ask(message) {
-    // La pestaña puede estar recargándose (Chrome la "duerme" si no la usás): esperamos el cuadro hasta 15 s.
-    let editor = findFirstVisible("editor");
-    const editorWait = Date.now();
-    while (!editor && Date.now() - editorWait < 45000) { await sleep(300); editor = findFirstVisible("editor"); }
+    // Espera cambios reales del DOM en lugar de consultar el editor en un bucle.
+    const editor = await waitForEditor(45000);
     if (!editor) throw new Error(`No encuentro el cuadro de mensaje de ${provider}. Recargá esa pestaña. (diagnóstico: ${diagSummary()})`);
     const idleStarted = Date.now();
     while (isGenerating() && Date.now() - idleStarted < 300000) await sleep(500);
@@ -472,6 +506,12 @@
 
   // En Chrome/Edge/Brave, el service worker de la extensión envía la consulta
   // directamente al content script. En QBIT Browser se usa el puente IPC nativo.
+  const PROVIDER_KEYS = { "ChatGPT": "chatgpt", "Arena.ai": "arena", "Gemini": "gemini", "Claude": "claude", "DeepSeek": "deepseek", "Qwen": "qwen", "Meta AI": "meta" };
+  const providerKey = PROVIDER_KEYS[provider];
+  if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage && providerKey) {
+    chrome.runtime.sendMessage({ type: "PROVIDER_DETECTED", provider: providerKey }).catch(() => {});
+  }
+
   if (typeof chrome !== "undefined" && chrome.runtime?.onMessage?.addListener) {
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (message?.type === "QBIT_AI_DIAGNOSE") { sendResponse(diagnose()); return false; }
@@ -496,6 +536,12 @@
   });
   window.__QBIT_AI_PROVIDER_READY__ = true;
 
-  // Si a los pocos segundos no aparece el cuadro de mensaje, dejamos el diagnóstico en la consola de la pestaña.
-  setTimeout(() => { if (!findFirstVisible("editor")) { log("No veo el cuadro de mensaje todavía. Diagnóstico:"); console.table(diagnose().rows); } }, 6000);
+  // Diagnóstico reactivo: informa cuando el editor aparece, incluso si el sitio tarda en montarlo.
+  const editorObserver = new MutationObserver(() => {
+    if (findFirstVisible("editor")) {
+      editorObserver.disconnect();
+      log("Editor detectado:", provider, "| diagnóstico:", diagSummary());
+    }
+  });
+  if (!findFirstVisible("editor")) editorObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
 })();
