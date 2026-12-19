@@ -14,6 +14,36 @@ let socket = null;
 let retryDelay = 1000;
 let manuallyDisconnected = false;
 const waiting = new Map();
+const activeProviders = new Map();
+const providerHosts = {
+  chatgpt: ["chatgpt.com", "chat.openai.com"],
+  arena: ["arena.ai"],
+  gemini: ["gemini.google.com"],
+  claude: ["claude.ai"],
+  deepseek: ["chat.deepseek.com"],
+  qwen: ["chat.qwen.ai"],
+  meta: ["meta.ai", "www.meta.ai"]
+};
+
+function providerMatchesUrl(provider, url) {
+  try {
+    const host = new URL(url).hostname;
+    return (providerHosts[provider] || []).some(domain => host === domain || host.endsWith("." + domain));
+  } catch { return false; }
+}
+function getActiveProviders() {
+  return [...activeProviders.values()].map(item => ({ provider: item.provider, tabId: item.tabId, title: item.title || "", url: item.url }));
+}
+async function broadcastProvidersStatus() {
+  const tabs = await chrome.tabs.query({ url: QBIT_WEB_URLS });
+  const providers = getActiveProviders();
+  for (const tab of tabs) if (Number.isInteger(tab.id)) {
+    chrome.tabs.sendMessage(tab.id, { type: "QBIT_PROVIDERS_STATUS_CHANGED", providers }).catch(() => {});
+  }
+}
+function removeProviderTab(tabId) {
+  if (activeProviders.delete(tabId)) broadcastProvidersStatus();
+}
 
 async function broadcastDesktopStatus() {
   const tabs = await chrome.tabs.query({ url: QBIT_WEB_URLS });
@@ -145,6 +175,27 @@ async function runAI(message, requestedProvider) {
   }
 }
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "PROVIDER_DETECTED") {
+    const provider = String(message.provider || "").toLowerCase();
+    const tabId = sender?.tab?.id;
+    const url = sender?.url || sender?.tab?.url || "";
+    if (!Number.isInteger(tabId) || !providerHosts[provider] || !providerMatchesUrl(provider, url)) {
+      sendResponse({ ok: false, error: "Proveedor u origen no válido." });
+      return false;
+    }
+    activeProviders.set(tabId, { provider, tabId, url, title: sender.tab.title || "", lastSeen: Date.now() });
+    broadcastProvidersStatus();
+    sendResponse({ ok: true });
+    return false;
+  }
+  if (message?.type === "QBIT_PROVIDERS_STATUS") {
+    if (!QBIT_WEB_ORIGINS.includes(sender?.origin) || !Number.isInteger(sender?.tab?.id)) {
+      sendResponse({ providers: [] });
+      return false;
+    }
+    sendResponse({ providers: getActiveProviders() });
+    return false;
+  }
   if (message?.type === "QBIT_CONNECTOR_CONTROL") {
     if (message.action === "connect") { manuallyDisconnected = false; connectDesktop(); sendResponse({ ok: true }); }
     else if (message.action === "disconnect") {
@@ -188,3 +239,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 connectDesktop();
 chrome.runtime.onStartup.addListener(connectDesktop);
 setInterval(() => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping" })); else connectDesktop(); }, 20000);
+
+
+chrome.tabs.onRemoved.addListener(tabId => removeProviderTab(tabId));
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  // Una navegación invalida el proveedor anterior; el content script nuevo volverá a registrarse.
+  if (changeInfo.url || changeInfo.status === "loading") removeProviderTab(tabId);
+});
+chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
+  removeProviderTab(removedTabId);
+  chrome.tabs.get(addedTabId).then(tab => {
+    const provider = Object.keys(providerHosts).find(key => providerMatchesUrl(key, tab.url || ""));
+    if (provider) activeProviders.set(addedTabId, { provider, tabId: addedTabId, url: tab.url || "", title: tab.title || "", lastSeen: Date.now() });
+    broadcastProvidersStatus();
+  }).catch(() => {});
+});
