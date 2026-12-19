@@ -148,8 +148,13 @@
   function setActivity(text){const el=$("dockActivity");if(el)el.textContent=text||"Sin actividad en curso";$("dockPrompt")?.classList.toggle("is-busy",!!text);}
   // Indicador del chat: muestra si QBIT tiene por dónde consultar a la IA.
   function setAiPill(state,text,title){const pill=$("aiConnectionPill");if(!pill)return;pill.classList.toggle("is-off",state==="off");pill.classList.toggle("is-pending",state==="pending");pill.lastElementChild.textContent=text;if(title)pill.title=title;}
-  let webExtensionSeen=false;
-  if(!window.qbitPC?.isDesktop)setTimeout(()=>{if(!webExtensionSeen)setAiPill("off","Sin QBIT Extension","Instalá QBIT Extension en Chrome, Edge o Brave para que QBIT consulte tu IA.");},3500);
+  let extensionInstalled=false,desktopExtensionConnected=false,activeProviders=[];
+  function renderExtensionStatus(){
+    const names=activeProviders.map(item=>String(item.provider||"")).filter(Boolean);
+    const detail=names.length?"Proveedores detectados: "+names.join(", "):"QBIT Extension está instalada y responde. Abrí una pestaña de una IA compatible para detectarla.";
+    setAiPill(extensionInstalled?"on":"off",extensionInstalled?"QBIT Extension lista":"Sin QBIT Extension",detail);
+  }
+  if(!window.qbitPC?.isDesktop)setTimeout(()=>{if(!extensionInstalled)setAiPill("off","Sin QBIT Extension","Instalá QBIT Extension en Chrome, Edge o Brave para que QBIT consulte tu IA.");},3500);
   function renderDesktopControlStatus(){
     const toggle=$("desktopControlToggle"),status=$("desktopControlStatus");
     if(toggle){toggle.textContent="Control PC · "+(desktopControlEnabled?"ON":"OFF");toggle.setAttribute("aria-pressed",String(desktopControlEnabled));toggle.classList.toggle("is-on",desktopControlEnabled);}
@@ -158,9 +163,17 @@
   function publishDesktopControlSetting(){renderDesktopControlStatus();window.postMessage({source:"QBIT_WEB",type:"DESKTOP_CONTROL_TOGGLE",enabled:desktopControlEnabled},location.origin);if(user&&$("cloudView")&&!$("cloudView").classList.contains("hidden"))void refreshCloudDevices();}
   window.addEventListener("message",event=>{
     if(event.source!==window||event.origin!==location.origin||event.data?.source!=="QBIT_EXTENSION")return;
+    if(event.data.type==="EXTENSION_READY"){
+      extensionInstalled=true;renderExtensionStatus();
+    }
+    if(event.data.type==="PROVIDERS_STATUS"){
+      activeProviders=Array.isArray(event.data.providers)?event.data.providers:[];
+      renderExtensionStatus();
+    }
     if(event.data.type==="DESKTOP_CONTROL_STATUS"){
-      webExtensionSeen=true;setAiPill("on","QBIT Extension lista","QBIT Extension responde: el chat puede consultar tu IA del navegador.");
+      extensionInstalled=true;
       desktopExtensionConnected=!!event.data.connected;
+      renderExtensionStatus();
       renderDesktopControlStatus();
     }
   });
