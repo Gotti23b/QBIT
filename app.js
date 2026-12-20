@@ -29,7 +29,7 @@
   // dispositivo): antes de preguntar se muestra la ventana, si no el pedido queda esperando a ciegas.
   function revealForPrompt(){if(document.visibilityState!=="visible")window.qbitPC?.showWindow?.()?.catch?.(()=>{});}
   function confirmVisible(message){revealForPrompt();return window.confirm(message);}
-  const QBIT_VERSION = "1.6.71";
+  const QBIT_VERSION = "1.6.72";
   window.QBIT_VERSION = QBIT_VERSION;
   const footerVersion = $("footerVersion");
   if (footerVersion) footerVersion.textContent = "v" + QBIT_VERSION;
@@ -154,7 +154,12 @@
     const detail=names.length?"Proveedores detectados: "+names.join(", "):"QBIT Extension está instalada y responde. Abrí una pestaña de una IA compatible para detectarla.";
     setAiPill(extensionInstalled?"on":"off",extensionInstalled?"QBIT Extension lista":"Sin QBIT Extension",detail);
   }
-  if(!window.qbitPC?.isDesktop)setTimeout(()=>{if(!extensionInstalled)setAiPill("off","Sin QBIT Extension","Instalá QBIT Extension en Chrome, Edge o Brave para que QBIT consulte tu IA.");},3500);
+  if(!window.qbitPC?.isDesktop&&!window.Capacitor?.Plugins?.QBITControl?.getBrowserAIStatus)setTimeout(()=>{if(!extensionInstalled)setAiPill("off","Sin QBIT Extension","Instalá QBIT Extension en Chrome, Edge o Brave para que QBIT consulte tu IA.");},3500);
+  // En Android, el indicador muestra si está QBIT Browser para Android (que trae la IA integrada).
+  if(window.Capacitor?.Plugins?.QBITControl?.getBrowserAIStatus){
+    const refreshAndroidAiPill=()=>window.Capacitor.Plugins.QBITControl.getBrowserAIStatus().then(st=>setAiPill(st?.installed?"on":"off",st?.installed?"IA: QBIT Browser":"Sin QBIT Browser",st?.installed?"QBIT Browser "+(st.version||"")+" responde con la IA en la que iniciaste sesión.":"Instalá QBIT Browser para Android para usar la IA.")).catch(()=>{});
+    refreshAndroidAiPill();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshAndroidAiPill();});
+  }
   function renderDesktopControlStatus(){
     const toggle=$("desktopControlToggle"),status=$("desktopControlStatus");
     if(toggle){toggle.textContent="Control PC · "+(desktopControlEnabled?"ON":"OFF");toggle.setAttribute("aria-pressed",String(desktopControlEnabled));toggle.classList.toggle("is-on",desktopControlEnabled);}
@@ -806,7 +811,16 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
     setMobileSidebarOpen(false);
     if(id==="workspaceView"&&wsRootName)void wsLoadDirectory();if(id==="spotifyView")void refreshSpotify();if(id==="mascotSettingsView")void loadPetSettings();if(id==="connectorView")void refreshConnectorStatus();if(id==="browserView")browserPageNotice("QBIT Browser está disponible. Elegí Abrir navegador o un acceso rápido.");if(id==="cloudView")void refreshCloudDevices();if(id==="androidReleasesView")void loadAndroidReleases();
   }
+  // QBIT Android: la IA está integrada en QBIT Browser para Android (no hay extensiones en Android).
+  async function requestAIFromAndroidBrowser(prompt){
+    const native=window.Capacitor?.Plugins?.QBITControl;
+    const status=await native.getBrowserAIStatus();
+    if(!status?.installed)throw new Error("Para usar la IA en Android instalá QBIT Browser para Android: https://github.com/Gotti23b/QBIT-Browser/releases/latest — después abrilo, entrá a tu IA (ChatGPT, Gemini…) e iniciá sesión");
+    const result=await native.askBrowserAI({message:String(prompt||"").slice(0,12000)});
+    return {answer:String(result?.answer||""),provider:result?.provider||"QBIT Browser"};
+  }
   function requestSandboxAIFromWebExtension(prompt) {
+    if(cloudPlatform()==="android"&&window.Capacitor?.Plugins?.QBITControl?.askBrowserAI)return requestAIFromAndroidBrowser(prompt);
     const requestId="qbit-web-"+(crypto.randomUUID?.()||(Date.now()+"-"+Math.random().toString(36).slice(2)));
     const cleanPrompt=String(prompt||"").slice(0,12000);
     function directBridge(){return new Promise((resolve,reject)=>{

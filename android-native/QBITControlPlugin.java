@@ -96,6 +96,99 @@ public class QBITControlPlugin extends Plugin {
         } catch (Exception error) { call.reject("No se pudo iniciar la descarga de la APK.", error); }
     }
 
+    // ── IA de QBIT Browser para Android ───────────────────────────────
+    // QBIT Browser trae la IA integrada (ChatGPT, Gemini…). Se le pide la respuesta por su servicio
+    // com.gotti23b.qbitbrowser.AI (Messenger). QBIT Browser solo atiende a esta app.
+    private static final String BROWSER_PACKAGE = "com.gotti23b.qbitbrowser";
+    private static final int BROWSER_MSG_ASK = 1, BROWSER_MSG_ANSWER = 2, BROWSER_MSG_DENIED = 9;
+
+    @PluginMethod
+    public void getBrowserAIStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            android.content.pm.PackageInfo info = getContext().getPackageManager().getPackageInfo(BROWSER_PACKAGE, 0);
+            result.put("installed", true);
+            result.put("version", info.versionName);
+        } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+            result.put("installed", false);
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void askBrowserAI(PluginCall call) {
+        String message = call.getString("message", "");
+        if (message == null || message.trim().isEmpty()) { call.reject("La pregunta está vacía."); return; }
+        final android.os.HandlerThread thread = new android.os.HandlerThread("qbit-browser-ai");
+        thread.start();
+        final android.os.Handler handler = new android.os.Handler(thread.getLooper());
+        final java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final android.content.ServiceConnection[] connection = new android.content.ServiceConnection[1];
+        final Runnable cleanup = () -> {
+            try { if (connection[0] != null) getContext().unbindService(connection[0]); } catch (Exception ignored) { }
+            thread.quitSafely();
+        };
+        final android.os.Messenger replyTo = new android.os.Messenger(new android.os.Handler(thread.getLooper()) {
+            @Override public void handleMessage(android.os.Message msg) {
+                if (!finished.compareAndSet(false, true)) return;
+                if (msg.what == BROWSER_MSG_DENIED) call.reject("QBIT Browser rechazó el pedido.");
+                else if (msg.what == BROWSER_MSG_ANSWER) {
+                    android.os.Bundle data = msg.getData();
+                    if (data.getBoolean("ok")) {
+                        JSObject result = new JSObject();
+                        result.put("answer", data.getString("answer", ""));
+                        result.put("provider", data.getString("provider", ""));
+                        call.resolve(result);
+                    } else call.reject(data.getString("error", "La IA de QBIT Browser no pudo responder."));
+                }
+                cleanup.run();
+            }
+        });
+        connection[0] = new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName name, android.os.IBinder binder) {
+                try {
+                    android.os.Message ask = android.os.Message.obtain(null, BROWSER_MSG_ASK);
+                    android.os.Bundle data = new android.os.Bundle();
+                    data.putString("message", message);
+                    String provider = call.getString("provider", "");
+                    if (provider != null && !provider.isEmpty()) data.putString("provider", provider);
+                    data.putString("id", String.valueOf(System.currentTimeMillis()));
+                    ask.setData(data);
+                    ask.replyTo = replyTo;
+                    new android.os.Messenger(binder).send(ask);
+                } catch (Exception error) {
+                    if (finished.compareAndSet(false, true)) { call.reject("No se pudo enviar la pregunta a QBIT Browser.", error); cleanup.run(); }
+                }
+            }
+            @Override public void onServiceDisconnected(ComponentName name) {
+                if (finished.compareAndSet(false, true)) { call.reject("QBIT Browser se cerró mientras respondía."); cleanup.run(); }
+            }
+        };
+        Intent intent = new Intent("com.gotti23b.qbitbrowser.AI").setPackage(BROWSER_PACKAGE);
+        boolean bound;
+        try { bound = getContext().bindService(intent, connection[0], Context.BIND_AUTO_CREATE); }
+        catch (SecurityException error) { bound = false; }
+        if (!bound) {
+            finished.set(true);
+            connection[0] = null;
+            thread.quitSafely();
+            call.reject("No encontré QBIT Browser para Android. Instalalo desde https://github.com/Gotti23b/QBIT-Browser/releases/latest");
+            return;
+        }
+        handler.postDelayed(() -> {
+            if (finished.compareAndSet(false, true)) { call.reject("QBIT Browser no respondió a tiempo."); cleanup.run(); }
+        }, 11 * 60 * 1000L);
+    }
+
+    @PluginMethod
+    public void openBrowserApp(PluginCall call) {
+        Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(BROWSER_PACKAGE);
+        if (launch == null) launch = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Gotti23b/QBIT-Browser/releases/latest"));
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(launch);
+        call.resolve();
+    }
+
     @PluginMethod
     public void isAccessibilityEnabled(PluginCall call) {
         JSObject result = new JSObject();

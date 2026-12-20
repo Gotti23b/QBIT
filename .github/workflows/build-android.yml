@@ -106,6 +106,9 @@ jobs:
                   source = source.replace("<application", '<uses-permission android:name="' + permission + '" />\n    <application', 1)
           if "QBITAccessibilityService" not in source:
               source = source.replace("</application>", service + "\n    </application>")
+          # Android 11+: para conectarse a la IA de QBIT Browser para Android hay que declararla.
+          if "com.gotti23b.qbitbrowser" not in source:
+              source = source.replace("<application", '<queries>\n        <package android:name="com.gotti23b.qbitbrowser" />\n    </queries>\n    <application', 1)
           background_service = """
               <service
                   android:name=".QBITBackgroundService"
