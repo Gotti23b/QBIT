@@ -18,43 +18,41 @@
       <a class="brand" href="/" aria-label="QBIT"><span class="brand-mark">Q</span><span>QBIT<span class="brand-muted"> / ANALYTICS</span></span></a>
       <span class="private-badge"><i></i> PANEL PRIVADO</span>
     </header>
-
     <section id="loginView" class="login-wrap">
       <div class="login-card">
-        <div class="login-icon">⌁</div>
-        <p class="eyebrow">ACCESO RESTRINGIDO</p>
+        <div class="login-icon">⌁</div><p class="eyebrow">ACCESO RESTRINGIDO</p>
         <h1>Tu centro de analíticas.</h1>
         <p class="muted">Iniciá sesión con tu cuenta QBIT de propietario para consultar las estadísticas del proyecto.</p>
         <form id="loginForm">
-          <label for="email">Correo electrónico</label>
-          <input id="email" name="email" type="email" autocomplete="username" placeholder="tu correo" required>
-          <label for="password">Contraseña</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required>
+          <label for="email">Correo electrónico</label><input id="email" name="email" type="email" autocomplete="username" placeholder="tu correo" required>
+          <label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required>
           <button class="primary full" id="loginButton" type="submit">Ingresar <span>↗</span></button>
         </form>
         <p id="loginMessage" class="message" role="status"></p>
         <p class="login-foot">Solo las cuentas verificadas con rol OWNER tienen acceso.</p>
       </div>
     </section>
-
     <section id="dashboardView" class="dashboard hidden">
       <div class="page-heading">
-        <div><p class="eyebrow">QBIT · POSTHOG</p><h1>Analíticas</h1><p class="muted">Una vista clara de lo que pasa en tu ecosistema.</p></div>
+        <div><p class="eyebrow">QBIT · POSTHOG</p><h1>Analíticas</h1><p class="muted">Tráfico, audiencia, funciones y rendimiento en un solo lugar.</p></div>
         <div class="toolbar">
           <select id="rangeSelect" aria-label="Período"><option value="7">Últimos 7 días</option><option value="30" selected>Últimos 30 días</option><option value="90">Últimos 90 días</option></select>
           <button id="refreshButton" class="icon-button" type="button" title="Actualizar">↻</button>
           <button id="logoutButton" class="quiet-button" type="button">Salir</button>
         </div>
       </div>
-
       <div id="statusBar" class="status-bar" role="status"><span class="pulse"></span><span id="statusText">Conectando con PostHog…</span><span id="lastUpdated"></span></div>
 
+      <p class="section-kicker">RESUMEN GENERAL</p>
       <div class="metric-grid">
-        <article class="metric-card"><div class="metric-top"><span>VISUALIZACIONES</span><span class="metric-icon">◫</span></div><strong id="viewsValue">—</strong><small>Vistas de página</small></article>
-        <article class="metric-card"><div class="metric-top"><span>VISITANTES</span><span class="metric-icon">◎</span></div><strong id="visitorsValue">—</strong><small>Visitantes únicos estimados</small></article>
-        <article class="metric-card"><div class="metric-top"><span>SESIONES</span><span class="metric-icon">⌁</span></div><strong id="sessionsValue">—</strong><small>Sesiones registradas</small></article>
+        <article class="metric-card"><div class="metric-top"><span>VISTAS DE PÁGINA</span><span class="metric-icon">◫</span></div><strong id="viewsValue">—</strong><small>Cargas de páginas</small></article>
+        <article class="metric-card"><div class="metric-top"><span>VISITANTES</span><span class="metric-icon">◎</span></div><strong id="visitorsValue">—</strong><small>Personas únicas estimadas</small></article>
+        <article class="metric-card"><div class="metric-top"><span>SESIONES</span><span class="metric-icon">⌁</span></div><strong id="sessionsValue">—</strong><small>Visitas registradas</small></article>
+        <article class="metric-card"><div class="metric-top"><span>USOS DE FUNCIONES</span><span class="metric-icon">⚡</span></div><strong id="featureUsesValue">—</strong><small>Acciones registradas</small></article>
+        <article class="metric-card"><div class="metric-top"><span>VISTAS DE FUNCIONES</span><span class="metric-icon">◇</span></div><strong id="featureViewsValue">—</strong><small>Funciones abiertas o vistas</small></article>
       </div>
 
+      <p class="section-kicker">TRÁFICO Y CONTENIDO</p>
       <div class="content-grid">
         <article class="panel chart-panel">
           <div class="panel-heading"><div><p class="eyebrow">TRÁFICO</p><h2>Actividad en el tiempo</h2></div><span class="legend"><i></i> Vistas</span></div>
@@ -65,7 +63,32 @@
           <div class="table-wrap"><table><thead><tr><th>PÁGINA</th><th>VISTAS</th><th>VISITANTES</th></tr></thead><tbody id="pagesTable"><tr><td colspan="3" class="empty">Todavía no hay datos.</td></tr></tbody></table></div>
         </article>
       </div>
-      <footer class="dashboard-footer"><span>QBIT Analytics · Datos agregados de PostHog</span><span>Acceso privado · v1.6.73</span></footer>
+
+      <p class="section-kicker">QUIÉNES VISITAN QBIT</p>
+      <div class="breakdown-grid">
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">DISPOSITIVOS</p><h2>Desde dónde entran</h2></div></div><div class="table-wrap"><table><thead><tr><th>DISPOSITIVO</th><th>VISTAS</th><th>PERSONAS</th></tr></thead><tbody id="devicesTable"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">NAVEGADORES</p><h2>Qué navegador usan</h2></div></div><div class="table-wrap"><table><thead><tr><th>NAVEGADOR</th><th>VISTAS</th><th>PERSONAS</th></tr></thead><tbody id="browsersTable"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">UBICACIÓN</p><h2>Países</h2></div></div><div class="table-wrap"><table><thead><tr><th>PAÍS</th><th>VISTAS</th><th>PERSONAS</th></tr></thead><tbody id="countriesTable"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">PROCEDENCIA</p><h2>De dónde llegan</h2></div></div><div class="table-wrap"><table><thead><tr><th>ORIGEN</th><th>VISTAS</th><th>PERSONAS</th></tr></thead><tbody id="sourcesTable"></tbody></table></div></article>
+      </div>
+
+      <p class="section-kicker">USO DE QBIT</p>
+      <div class="content-grid">
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ACCIONES</p><h2>Funciones más utilizadas</h2></div></div><p class="panel-hint">Veces que se registró una acción dentro de cada función.</p><div class="table-wrap"><table><thead><tr><th>FUNCIÓN</th><th>USOS</th><th>PERSONAS</th></tr></thead><tbody id="featuresUsedTable"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">INTERÉS</p><h2>Funciones más vistas</h2></div></div><p class="panel-hint">Veces que una sección o función fue abierta o mostrada.</p><div class="table-wrap"><table><thead><tr><th>FUNCIÓN</th><th>VISTAS</th><th>PERSONAS</th></tr></thead><tbody id="featuresViewedTable"></tbody></table></div></article>
+      </div>
+
+      <p class="section-kicker">RENDIMIENTO DE LA WEB</p>
+      <article class="panel vitals-panel">
+        <div class="panel-heading"><div><p class="eyebrow">CORE WEB VITALS</p><h2>Experiencia de carga y respuesta</h2></div><span class="panel-count">Percentil 75 · P75</span></div>
+        <p class="panel-hint">El P75 indica que el 75 % de las mediciones estuvo en este valor o por debajo. Menor suele ser mejor.</p>
+        <div class="vitals-grid">
+          <div class="vital-card"><span>LCP · CARGA PRINCIPAL</span><strong id="lcpValue">—</strong><small id="lcpMeta">Tiempo hasta mostrar el contenido principal</small><b id="lcpStatus" class="vital-status">Sin datos</b></div>
+          <div class="vital-card"><span>INP · RESPUESTA</span><strong id="inpValue">—</strong><small id="inpMeta">Tiempo de respuesta a interacciones</small><b id="inpStatus" class="vital-status">Sin datos</b></div>
+          <div class="vital-card"><span>CLS · ESTABILIDAD</span><strong id="clsValue">—</strong><small id="clsMeta">Cambios inesperados del diseño</small><b id="clsStatus" class="vital-status">Sin datos</b></div>
+        </div>
+      </article>
+      <footer class="dashboard-footer"><span>QBIT Analytics · Datos agregados de PostHog</span><span>Acceso privado · v1.6.74</span></footer>
     </section>
   </main>
 </body>
