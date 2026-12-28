@@ -112,6 +112,11 @@ Deno.serve(async (req: Request) => {
     const pages = sectionRows(dataRows, "page").map((row) => ({ page: row.label, views: row.views, visitors: row.visitors }));
     const featuresUsed = sectionRows(dataRows, "feature_used");
     const featuresViewed = sectionRows(dataRows, "feature_viewed");
+    const users = dataRows.filter((row: any) => row.section === "user").map((row: any) => ({
+      user: String(row.label || "Usuario sin identificar"),
+      views: Number(row.views || 0),
+      sessions: Number(row.sessions || 0)
+    })).sort((a: any, b: any) => b.views - a.views);
     const vitals = dataRows.filter((row: any) => row.section === "vital").map((row: any) => ({
       label: String(row.label || ""),
       value: row.views === null || row.views === "" ? null : Number(row.views),
@@ -128,6 +133,7 @@ Deno.serve(async (req: Request) => {
       },
       daily,
       pages,
+      users,
       breakdowns: {
         devices: sectionRows(dataRows, "device"),
         browsers: sectionRows(dataRows, "browser"),
