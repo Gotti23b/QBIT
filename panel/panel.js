@@ -56,7 +56,7 @@
         if (response.status === 401) throw new Error("La sesión venció. Volvé a iniciar sesión.");
         if (response.status === 403) throw new Error("Tu cuenta no tiene el rol OWNER requerido.");
         if (data.error === "POSTHOG_NOT_CONFIGURED") throw new Error("Falta configurar la clave privada de PostHog en Supabase.");
-        if (data.error === "POSTHOG_QUERY_FAILED") throw new Error("PostHog rechazó la consulta. Revisá el permiso query:read de la clave.");
+        if (data.error === "POSTHOG_ENDPOINT_FAILED") throw new Error("PostHog rechazó el endpoint. Revisá que la clave tenga el permiso endpoint:read.");
         throw new Error(data.error || "No se pudieron cargar las estadísticas.");
       }
       $("viewsValue").textContent = number(data.summary?.views);

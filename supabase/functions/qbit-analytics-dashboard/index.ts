@@ -75,67 +75,45 @@ Deno.serve(async (req: Request) => {
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json(req, { error: "INVALID_JSON" }, 400); }
   const days = [7, 30, 90].includes(Number(body.days)) ? Number(body.days) : 30;
-  const interval = `INTERVAL ${days} DAY`;
-
-  async function query(hogql: string) {
-    const response = await fetch(`${POSTHOG_HOST}/api/projects/${PROJECT_ID}/query/`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${posthogKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ query: { kind: "HogQLQuery", query: hogql } })
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error("[qbit-analytics-dashboard] PostHog query failed:", response.status);
-      throw new Error("POSTHOG_QUERY_FAILED");
-    }
-    return rows(payload);
-  }
-
-  const summarySql = `
-    SELECT
-      countIf(event = '$pageview') AS views,
-      uniqExactIf(distinct_id, event = '$pageview') AS visitors,
-      uniqExactIf(properties.$session_id, event = '$pageview' AND properties.$session_id IS NOT NULL) AS sessions
-    FROM events
-    WHERE timestamp >= now() - ${interval}
-  `;
-  const dailySql = `
-    SELECT
-      toDate(timestamp) AS day,
-      count() AS views,
-      uniqExact(distinct_id) AS visitors
-    FROM events
-    WHERE event = '$pageview' AND timestamp >= now() - ${interval}
-    GROUP BY day
-    ORDER BY day
-  `;
-  const pagesSql = `
-    SELECT
-      multiIf(
-        properties.$pathname = '/', 'Inicio',
-        properties.$pathname = '/about.html', 'Acerca de QBIT',
-        match(toString(properties.$pathname), '^/C:/Users/[^/]+/AppData/Local/Programs/QBIT/resources/app\\.asar/index\\.html$'), 'QBIT Desktop / Inicio',
-        match(toString(properties.$pathname), '^/C:/Users/[^/]+/AppData/Local/Programs/QBIT/resources/app\\.asar/about\\.html$'), 'QBIT Desktop / Acerca de QBIT',
-        coalesce(nullIf(properties.title, ''), nullIf(properties.$pathname, ''), 'Página sin nombre')
-      ) AS page,
-      count() AS views,
-      uniqExact(distinct_id) AS visitors
-    FROM events
-    WHERE event = '$pageview' AND timestamp >= now() - ${interval}
-    GROUP BY page
-    ORDER BY views DESC
-    LIMIT 30
-  `;
+  const endpointName = `qbit_analytics_dashboard_${days}d`;
 
   try {
-    const [summaryRows, daily, pages] = await Promise.all([
-      query(summarySql), query(dailySql), query(pagesSql)
-    ]);
+    const response = await fetch(
+      `${POSTHOG_HOST}/api/projects/${PROJECT_ID}/endpoints/${endpointName}/run?version=1`,
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${posthogKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ refresh: "cache" })
+      }
+    );
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error("[qbit-analytics-dashboard] PostHog endpoint failed:", response.status);
+      return json(req, { error: "POSTHOG_ENDPOINT_FAILED" }, response.status === 429 ? 429 : 502);
+    }
+
+    const dataRows = rows(payload);
+    const summaryRow = dataRows.find((row: any) => row.section === "summary") || {};
+    const daily = dataRows.filter((row: any) => row.section === "daily").map((row: any) => ({
+      day: row.label,
+      views: Number(row.views || 0),
+      visitors: Number(row.visitors || 0)
+    }));
+    const pages = dataRows.filter((row: any) => row.section === "page").map((row: any) => ({
+      page: String(row.label || "Página sin nombre"),
+      views: Number(row.views || 0),
+      visitors: Number(row.visitors || 0)
+    })).sort((a: any, b: any) => b.views - a.views);
+
     return json(req, {
-      summary: summaryRows[0] || { views: 0, visitors: 0, sessions: 0 },
+      summary: {
+        views: Number(summaryRow.views || 0),
+        visitors: Number(summaryRow.visitors || 0),
+        sessions: Number(summaryRow.sessions || 0)
+      },
       daily,
       pages,
       range_days: days,
@@ -143,8 +121,6 @@ Deno.serve(async (req: Request) => {
     });
   } catch (error) {
     console.error("[qbit-analytics-dashboard]", error instanceof Error ? error.message : "UNKNOWN");
-    const code = error instanceof Error && error.message === "POSTHOG_QUERY_FAILED"
-      ? "POSTHOG_QUERY_FAILED" : "ANALYTICS_UNAVAILABLE";
-    return json(req, { error: code }, 502);
+    return json(req, { error: "ANALYTICS_UNAVAILABLE" }, 502);
   }
 });
