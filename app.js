@@ -29,7 +29,7 @@
   // dispositivo): antes de preguntar se muestra la ventana, si no el pedido queda esperando a ciegas.
   function revealForPrompt(){if(document.visibilityState!=="visible")window.qbitPC?.showWindow?.()?.catch?.(()=>{});}
   function confirmVisible(message){revealForPrompt();return window.confirm(message);}
-  const QBIT_VERSION = "1.6.74";
+  const QBIT_VERSION = "1.6.75";
   window.QBIT_VERSION = QBIT_VERSION;
   const footerVersion = $("footerVersion");
   if (footerVersion) footerVersion.textContent = "v" + QBIT_VERSION;
@@ -940,7 +940,18 @@ async function wsAskAI(){if(!wsRootName||!wsCanWrite)return;const instruction=ws
         }
       }
       if(changed&&previous)window.qbitAnalytics?.reset();
-      if(changed&&u&&!u.is_anonymous)window.qbitAnalytics?.identify(u.id);
+      if(u){
+        const ownerAccount=u.id==="db49ca3d-7343-46a2-a79e-944e31b5c40c";
+        let ownerDevice=ownerAccount;
+        try{
+          if(ownerAccount)localStorage.setItem("qbit-analytics-owner-device","1");
+          ownerDevice=ownerDevice||localStorage.getItem("qbit-analytics-owner-device")==="1";
+        }catch(_){}
+        window.qbitAnalytics?.identify(u.id,{
+          qbit_user_type:u.is_anonymous?"guest":"registered",
+          qbit_is_owner:ownerDevice
+        });
+      }
       user=u;
       emailVerified=verified;
       const appAllowed=!!u&&(!!u.is_anonymous||verified);
