@@ -33,6 +33,13 @@ function rows(data: any) {
     Object.fromEntries(columns.map((column, index) => [column, row[index]]))
   );
 }
+function sectionRows(dataRows: any[], section: string) {
+  return dataRows.filter((row) => row.section === section).map((row) => ({
+    label: String(row.label || "Sin identificar"),
+    views: Number(row.views || 0),
+    visitors: Number(row.visitors || 0)
+  })).sort((a, b) => b.views - a.views);
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: headersFor(req) });
@@ -79,7 +86,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const response = await fetch(
-      `${POSTHOG_HOST}/api/projects/${PROJECT_ID}/endpoints/${endpointName}/run?version=1`,
+      `${POSTHOG_HOST}/api/projects/${PROJECT_ID}/endpoints/${endpointName}/run?version=2`,
       {
         method: "POST",
         headers: {
@@ -102,20 +109,34 @@ Deno.serve(async (req: Request) => {
       views: Number(row.views || 0),
       visitors: Number(row.visitors || 0)
     }));
-    const pages = dataRows.filter((row: any) => row.section === "page").map((row: any) => ({
-      page: String(row.label || "Página sin nombre"),
-      views: Number(row.views || 0),
-      visitors: Number(row.visitors || 0)
-    })).sort((a: any, b: any) => b.views - a.views);
+    const pages = sectionRows(dataRows, "page").map((row) => ({ page: row.label, views: row.views, visitors: row.visitors }));
+    const featuresUsed = sectionRows(dataRows, "feature_used");
+    const featuresViewed = sectionRows(dataRows, "feature_viewed");
+    const vitals = dataRows.filter((row: any) => row.section === "vital").map((row: any) => ({
+      label: String(row.label || ""),
+      value: row.views === null || row.views === "" ? null : Number(row.views),
+      samples: Number(row.visitors || 0)
+    }));
 
     return json(req, {
       summary: {
         views: Number(summaryRow.views || 0),
         visitors: Number(summaryRow.visitors || 0),
-        sessions: Number(summaryRow.sessions || 0)
+        sessions: Number(summaryRow.sessions || 0),
+        feature_uses: featuresUsed.reduce((total, row) => total + row.views, 0),
+        feature_views: featuresViewed.reduce((total, row) => total + row.views, 0)
       },
       daily,
       pages,
+      breakdowns: {
+        devices: sectionRows(dataRows, "device"),
+        browsers: sectionRows(dataRows, "browser"),
+        countries: sectionRows(dataRows, "country"),
+        sources: sectionRows(dataRows, "source"),
+        features_used: featuresUsed,
+        features_viewed: featuresViewed
+      },
+      vitals,
       range_days: days,
       generated_at: new Date().toISOString()
     });
