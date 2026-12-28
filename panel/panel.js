@@ -9,6 +9,12 @@
   const $ = (id) => document.getElementById(id);
   let activeSession = null;
   let chartRows = [];
+  const featureNames = {
+    navigation: "Navegación", chat: "Chat", account: "Cuenta", qbit_browser: "QBIT Browser",
+    ai_connector: "Conector de IA", downloads: "Descargas", connected_devices: "Dispositivos conectados",
+    workspace: "Workspace", ai_sandbox: "AI Sandbox", mascot: "Mascota", spotify: "Spotify"
+  };
+  const countryNames = { "United States": "Estados Unidos", Spain: "España" };
 
   function message(text, error = false) {
     $("loginMessage").textContent = text || "";
@@ -34,6 +40,11 @@
   }
   function formatDate(value) {
     return new Date(value + "T12:00:00").toLocaleDateString("es-AR", { day: "2-digit", month: "short" });
+  }
+  function displayLabel(value) {
+    const label = String(value || "Sin identificar");
+    if (label === "$direct") return "Tráfico directo";
+    return featureNames[label] || countryNames[label] || label;
   }
   async function loadData() {
     if (!activeSession?.access_token) return;
@@ -62,7 +73,17 @@
       $("viewsValue").textContent = number(data.summary?.views);
       $("visitorsValue").textContent = number(data.summary?.visitors);
       $("sessionsValue").textContent = number(data.summary?.sessions);
+      $("featureUsesValue").textContent = number(data.summary?.feature_uses);
+      $("featureViewsValue").textContent = number(data.summary?.feature_views);
       renderPages(data.pages || []);
+      const breakdowns = data.breakdowns || {};
+      renderBreakdown("devicesTable", breakdowns.devices, "No hay datos de dispositivos.");
+      renderBreakdown("browsersTable", breakdowns.browsers, "No hay datos de navegadores.");
+      renderBreakdown("countriesTable", breakdowns.countries, "No hay datos de ubicación.");
+      renderBreakdown("sourcesTable", breakdowns.sources, "No hay datos de procedencia.");
+      renderBreakdown("featuresUsedTable", breakdowns.features_used, "Todavía no se registraron usos.");
+      renderBreakdown("featuresViewedTable", breakdowns.features_viewed, "Todavía no se registraron vistas.");
+      renderVitals(data.vitals || []);
       chartRows = data.daily || [];
       drawChart();
       $("pageCount").textContent = (data.pages || []).length + " páginas";
@@ -79,22 +100,57 @@
     const body = $("pagesTable");
     body.replaceChildren();
     if (!rows.length) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 3;
-      td.className = "empty";
-      td.textContent = "Todavía no hay páginas registradas.";
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 3; td.className = "empty"; td.textContent = "Todavía no hay páginas registradas.";
       tr.append(td); body.append(tr); return;
     }
     rows.forEach((row) => {
       const tr = document.createElement("tr");
-      [row.page, number(row.views), number(row.visitors)].forEach((value, index) => {
-        const td = document.createElement("td");
-        td.textContent = value;
+      [displayLabel(row.page), number(row.views), number(row.visitors)].forEach((value, index) => {
+        const td = document.createElement("td"); td.textContent = value;
         if (index > 0) td.className = "numeric";
         tr.append(td);
       });
       body.append(tr);
+    });
+  }
+  function renderBreakdown(id, rows, emptyText) {
+    const body = $(id);
+    body.replaceChildren();
+    if (!rows?.length) {
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 3; td.className = "empty"; td.textContent = emptyText;
+      tr.append(td); body.append(tr); return;
+    }
+    rows.forEach((row) => {
+      const tr = document.createElement("tr");
+      [displayLabel(row.label), number(row.views), number(row.visitors)].forEach((value, index) => {
+        const td = document.createElement("td"); td.textContent = value;
+        if (index > 0) td.className = "numeric";
+        tr.append(td);
+      });
+      body.append(tr);
+    });
+  }
+  function renderVitals(rows) {
+    const find = (prefix) => rows.find((row) => row.label.startsWith(prefix));
+    const configs = [
+      { key: "LCP", value: "lcpValue", meta: "lcpMeta", status: "lcpStatus", unit: "ms", good: 2500, okay: 4000, decimals: 0 },
+      { key: "INP", value: "inpValue", meta: "inpMeta", status: "inpStatus", unit: "ms", good: 200, okay: 500, decimals: 0 },
+      { key: "CLS", value: "clsValue", meta: "clsMeta", status: "clsStatus", unit: "", good: 0.1, okay: 0.25, decimals: 3 }
+    ];
+    configs.forEach((config) => {
+      const row = find(config.key);
+      const value = row && row.value !== null ? Number(row.value) : NaN;
+      const count = Number(row?.samples || 0);
+      $(config.value).textContent = Number.isFinite(value) && count ? number(value) + (config.unit ? " " + config.unit : "") : "—";
+      $(config.meta).textContent = count ? number(count) + " mediciones · P75" : "Todavía no hay mediciones suficientes";
+      const status = $(config.status);
+      status.className = "vital-status";
+      if (!Number.isFinite(value) || !count) { status.textContent = "Sin datos"; status.classList.add("neutral"); }
+      else if (value <= config.good) { status.textContent = "Bueno"; status.classList.add("good"); }
+      else if (value <= config.okay) { status.textContent = "A mejorar"; status.classList.add("warn"); }
+      else { status.textContent = "Necesita mejorar"; status.classList.add("bad"); }
     });
   }
   function drawChart() {
@@ -113,70 +169,49 @@
     const plotH = height - pad.top - pad.bottom;
     const values = chartRows.map((row) => Number(row.views || 0));
     const max = Math.max(4, ...values);
-    ctx.font = "10px system-ui";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
+    ctx.font = "10px system-ui"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
     for (let i = 0; i <= 4; i++) {
       const y = pad.top + plotH * i / 4;
-      ctx.strokeStyle = "rgba(143,183,203,.12)";
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(143,183,203,.12)"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(width - pad.right, y); ctx.stroke();
-      ctx.fillStyle = "#7894a7";
-      ctx.fillText(number(Math.round(max * (4 - i) / 4)), pad.left - 8, y);
+      ctx.fillStyle = "#7894a7"; ctx.fillText(number(Math.round(max * (4 - i) / 4)), pad.left - 8, y);
     }
     if (!values.length) return;
     const xAt = (i) => pad.left + (values.length === 1 ? plotW / 2 : plotW * i / (values.length - 1));
     const yAt = (v) => pad.top + plotH - (v / max) * plotH;
     const points = values.map((v, i) => [xAt(i), yAt(v)]);
     const gradient = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
-    gradient.addColorStop(0, "rgba(53,213,232,.24)");
-    gradient.addColorStop(1, "rgba(53,213,232,0)");
-    ctx.beginPath();
-    ctx.moveTo(points[0][0], pad.top + plotH);
+    gradient.addColorStop(0, "rgba(53,213,232,.24)"); gradient.addColorStop(1, "rgba(53,213,232,0)");
+    ctx.beginPath(); ctx.moveTo(points[0][0], pad.top + plotH);
     points.forEach(([x, y]) => ctx.lineTo(x, y));
-    ctx.lineTo(points[points.length - 1][0], pad.top + plotH);
-    ctx.closePath(); ctx.fillStyle = gradient; ctx.fill();
-    ctx.beginPath();
-    points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.lineTo(points[points.length - 1][0], pad.top + plotH); ctx.closePath(); ctx.fillStyle = gradient; ctx.fill();
+    ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
     ctx.strokeStyle = "#35d5e8"; ctx.lineWidth = 2.5; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
     const labelCount = Math.min(5, chartRows.length);
     ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = "#7894a7";
     for (let i = 0; i < labelCount; i++) {
       const index = Math.round(i * (chartRows.length - 1) / Math.max(1, labelCount - 1));
-      const label = String(chartRows[index].day || "");
-      ctx.fillText(formatDate(label), xAt(index), pad.top + plotH + 9);
+      ctx.fillText(formatDate(String(chartRows[index].day || "")), xAt(index), pad.top + plotH + 9);
     }
   }
 
   $("loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const button = $("loginButton");
-    button.disabled = true; message("Verificando tu cuenta…");
-    const email = $("email").value.trim();
-    const password = $("password").value;
+    const button = $("loginButton"); button.disabled = true; message("Verificando tu cuenta…");
+    const email = $("email").value.trim(), password = $("password").value;
     try {
       const { data, error } = await db.auth.signInWithPassword({ email, password });
       if (error) throw error;
       if (!data.session) throw new Error("No se pudo iniciar la sesión.");
       showDashboard(data.session);
-    } catch (error) {
-      message(error.message || "No se pudo iniciar sesión.", true);
-    } finally {
-      button.disabled = false;
-    }
+    } catch (error) { message(error.message || "No se pudo iniciar sesión.", true); }
+    finally { button.disabled = false; }
   });
   $("refreshButton").addEventListener("click", loadData);
   $("rangeSelect").addEventListener("change", loadData);
-  $("logoutButton").addEventListener("click", async () => {
-    await db.auth.signOut();
-    showLogin();
-  });
+  $("logoutButton").addEventListener("click", async () => { await db.auth.signOut(); showLogin(); });
   window.addEventListener("resize", () => { if (!$("dashboardView").classList.contains("hidden")) drawChart(); });
-
-  db.auth.getSession().then(({ data }) => {
-    if (data.session) showDashboard(data.session);
-    else showLogin();
-  }).catch(showLogin);
+  db.auth.getSession().then(({ data }) => { if (data.session) showDashboard(data.session); else showLogin(); }).catch(showLogin);
   db.auth.onAuthStateChange((_event, session) => {
     if (session && !activeSession) showDashboard(session);
     if (!session && activeSession) showLogin();
