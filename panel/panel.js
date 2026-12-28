@@ -143,7 +143,8 @@
       const row = find(config.key);
       const value = row && row.value !== null ? Number(row.value) : NaN;
       const count = Number(row?.samples || 0);
-      $(config.value).textContent = Number.isFinite(value) && count ? number(value) + (config.unit ? " " + config.unit : "") : "—";
+      const formatted = config.decimals ? new Intl.NumberFormat("es-AR", { maximumFractionDigits: config.decimals }).format(value) : number(value);
+      $(config.value).textContent = Number.isFinite(value) && count ? formatted + (config.unit ? " " + config.unit : "") : "—";
       $(config.meta).textContent = count ? number(count) + " mediciones · P75" : "Todavía no hay mediciones suficientes";
       const status = $(config.status);
       status.className = "vital-status";
