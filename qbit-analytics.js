@@ -122,9 +122,12 @@
         action: String(action || "used")
       });
     },
-    identify(userId) {
+    identify(userId, properties) {
       if (userId && window.posthog && typeof window.posthog.identify === "function") {
-        window.posthog.identify(String(userId));
+        window.posthog.identify(String(userId), Object.assign({
+          qbit_user_type: "registered",
+          qbit_is_owner: false
+        }, properties || {}));
       }
     },
     reset() {
