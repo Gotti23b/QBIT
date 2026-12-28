@@ -76,6 +76,7 @@
       $("featureUsesValue").textContent = number(data.summary?.feature_uses);
       $("featureViewsValue").textContent = number(data.summary?.feature_views);
       renderPages(data.pages || []);
+      renderUsers(data.users || []);
       const breakdowns = data.breakdowns || {};
       renderBreakdown("devicesTable", breakdowns.devices, "No hay datos de dispositivos.");
       renderBreakdown("browsersTable", breakdowns.browsers, "No hay datos de navegadores.");
@@ -95,6 +96,25 @@
       $("refreshButton").disabled = false;
       $("refreshButton").textContent = "↻";
     }
+  }
+  function renderUsers(rows) {
+    const body = $("usersTable");
+    body.replaceChildren();
+    if (!rows.length) {
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 3; td.className = "empty";
+      td.textContent = "Todavía no hay usuarios identificados. Las cuentas e invitados aparecerán a medida que vuelvan a usar QBIT.";
+      tr.append(td); body.append(tr); return;
+    }
+    rows.forEach((row) => {
+      const tr = document.createElement("tr");
+      [displayLabel(row.user), number(row.views), number(row.sessions)].forEach((value, index) => {
+        const td = document.createElement("td"); td.textContent = value;
+        if (index > 0) td.className = "numeric";
+        tr.append(td);
+      });
+      body.append(tr);
+    });
   }
   function renderPages(rows) {
     const body = $("pagesTable");
